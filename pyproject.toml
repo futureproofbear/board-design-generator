@@ -1,0 +1,13 @@
+[project]
+name = "bdgen"
+version = "0.1.0"
+description = "Headless AI framework for electronics board design"
+requires-python = ">=3.10"
+dependencies = ["pyyaml>=6.0"]
+
+[project.scripts]
+bdgen = "bdgen.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"

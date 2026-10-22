@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+# generated output
+out/
+# third-party datasheets and papers: download again from REFERENCES.md; only tool inputs are tracked
+references/*
+!references/MPFS095T_FCVG784I/
+!references/bdgen_local.pretty/
+!references/*.kicad_dru

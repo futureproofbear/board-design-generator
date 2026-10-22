@@ -1,0 +1,7 @@
+pin,name,type,supply
+1,OE,I,
+2,NC,P,
+3,GND,W,GND
+4,OUT+,O,
+5,OUT-,O,
+6,VDD,W,VDD

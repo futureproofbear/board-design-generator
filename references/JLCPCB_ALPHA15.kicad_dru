@@ -1,0 +1,147 @@
+(version 1)
+# JLCPCB multilayer custom DRC for KiCad -- ALPHA15/PolarFire, 10-layer, 1 oz.
+#
+# Written for this project from JLCPCB's published multilayer capabilities
+# (https://jlcpcb.com/capabilities/pcb-capabilities, read 2026-09-13), which
+# unlike the PCBWay template beside this file (`PCBWay_ALPHA15.kicad_dru`)
+# state a 10-layer capability and give the hole-edge-to-copper number the
+# BGA escape turns on.  The values marked JLC are theirs; the values marked
+# CARRY are PCBWay's, kept where JLCPCB publishes nothing or something looser,
+# so this file is never less strict than the one it replaces except on the
+# three rules that decide a 0.8 mm ball field:
+#
+#   via hole to track      0.254 -> 0.20 mm   (hole edge to track edge)
+#   via hole to hole       0.50  -> 0.20 mm   (different nets, edge to edge)
+#   via pad minimum        0.35  -> 0.30 mm   (0.45 is the no-surcharge size)
+#
+# One 0.10 mm trace between two 0.20 mm via holes 0.80 mm apart then has
+# 0.80 - 0.20 - 2 x 0.20 = 0.20 mm of room against a 0.10 mm need; under
+# PCBWay's 0.254 it has 0.092 mm and cannot exist (D-078, D-083).
+#
+# Not a sign-off: get JLCPCB's DFM report on the actual Gerbers.  Their page
+# also notes 0.15 mm via drills and via pads under 0.45 mm carry a surcharge;
+# this design uses 0.20 mm drills and 0.42 mm pads, so expect the pad line.
+
+# ----------------------------------- trace width and spacing (JLC: 0.09/0.09, all layers, 1 oz) --
+(rule "Minimum Trace Width and Spacing (outer layer)"
+(constraint track_width (min 0.09mm))
+(constraint clearance (min 0.09mm))
+(layer outer)
+(condition "A.Type == 'track'"))
+
+(rule "Minimum Trace Width and Spacing (inner layer)"
+(constraint track_width (min 0.09mm))
+(constraint clearance (min 0.09mm))
+(layer inner)
+(condition "A.Type == 'track'"))
+
+# ----------------------------------- holes ------------------------------------------------------
+# JLC: mechanical drill 0.15 mm minimum (0.20 preferred); 6.3 mm maximum CARRY.
+(rule "drill hole size (mechanical)"
+(constraint hole_size (min 0.15mm) (max 6.3mm)))
+
+# JLC: via hole >= 0.20 mm without surcharge; via pad >= hole + 0.10 mm.
+(rule "Minimum Via Diameter and Hole Size"
+(constraint hole_size (min 0.2mm))
+(constraint via_diameter (min 0.3mm))
+(condition "A.Type == 'via'"))
+
+# JLC: PTH >= 0.20 mm.
+(rule "PTH Hole Size"
+(constraint hole_size (min 0.2mm) (max 6.3mm))
+(condition "A.Type != 'Via' && A.isPlated()"))
+
+# CARRY (PCBWay 0.5): JLCPCB publishes no NPTH minimum on the capabilities page.
+(rule "Minimum Non-plated Hole Size"
+(constraint hole_size (min 0.5mm))
+(condition "A.Type == 'pad' && !A.isPlated()"))
+
+# CARRY (PCBWay): plated component pads, hole 0.5 / ring 0.25.  JLCPCB's stated
+# PTH annular ring is looser; the stricter figure is kept.
+(rule "Pad Size"
+(constraint hole_size (min 0.5mm))
+(constraint annular_width (min 0.25mm))
+(condition "A.Type == 'Pad' && A.isPlated()"))
+
+(rule "Minimum Castellated Hole Size"
+(constraint hole_size (min 0.6mm))
+(condition "A.Type == 'pad' && A.Fabrication_Property == 'Castellated pad'"))
+
+(rule "Min. Plated Slot Width"
+(constraint hole_size (min 0.5mm))
+(condition "(A.Hole_Size_X != A.Hole_Size_Y) && A.isPlated()"))
+
+(rule "Min. Non-Plated Slot Width"
+(constraint hole_size (min 0.8mm))
+(condition "(A.Hole_Size_X != A.Hole_Size_Y) && !A.isPlated()"))
+
+# ----------------------------------- hole-to-x clearances ---------------------------------------
+# JLC: via hole to via hole 0.20 mm.
+(rule "via to via clearance (different nets)"
+(constraint hole_to_hole (min 0.2mm))
+(condition "A.Type == 'via' && B.Type == 'via' && A.Net != B.Net"))
+
+(rule "via to via clearance (same nets)"
+(constraint hole_to_hole (min 0.2mm))
+(condition "A.Type == 'via' && B.Type == 'via' && A.Net == B.Net"))
+
+# JLC: via hole to track 0.20 mm; inner-layer via hole to copper 0.20 mm.
+(rule "via to track clearance"
+(constraint hole_clearance (min 0.2mm))
+(condition "A.Type == 'via' && B.Type == 'track'"))
+
+(rule "via hole to copper (inner layers)"
+(constraint hole_clearance (min 0.2mm))
+(layer inner)
+(condition "A.Type == 'via'"))
+
+# CARRY (PCBWay 0.5): component hole to component hole, different nets.
+(rule "pad to pad clearance (with hole, different nets)"
+(constraint hole_to_hole (min 0.5mm))
+(condition "A.Type == 'pad' && B.Type == A.Type && A.Net != B.Net"))
+
+# CARRY (PCBWay 0.127): SMD pad to SMD pad.
+(rule "pad to pad clearance (without hole, different nets)"
+(constraint clearance (min 0.127mm))
+(condition "A.Type == 'Pad' && B.Type == 'Pad'"))
+
+# CARRY (PCBWay).
+(rule "NPTH to Track clearance"
+(constraint hole_clearance (min 0.254mm))
+(condition "A.Pad_Type == 'NPTH, mechanical' && B.Type == 'track'"))
+
+(rule "NPTH with copper around"
+(constraint hole_clearance (min 0.20mm))
+(condition "A.Pad_Type == 'NPTH, mechanical' && B.Type != 'track'"))
+
+# JLC: PTH hole to track 0.28 mm (0.35 recommended); inner PTH hole to copper 0.30 mm.
+(rule "PTH to Track clearance"
+(constraint hole_clearance (min 0.28mm))
+(condition "A.isPlated() && A.Type != 'Via' && B.Type == 'track'"))
+
+(rule "PTH hole to copper (inner layers)"
+(constraint hole_clearance (min 0.3mm))
+(layer inner)
+(condition "A.isPlated() && A.Type != 'Via'"))
+
+# CARRY (PCBWay 0.2): component pad copper to track.
+(rule "Pad to Track clearance"
+(constraint clearance (min 0.2mm))
+(condition "A.isPlated() && A.Type != 'Via' && B.Type == 'track'"))
+
+# ----------------------------------- outline and silk -------------------------------------------
+# JLC: copper to board edge 0.3 mm recommended (0.2 minimum).
+(rule "Trace to Outline"
+(constraint edge_clearance (min 0.3mm))
+(condition "A.Type == 'track'"))
+
+# JLC: silkscreen line 0.15 mm, text height 1.0 mm recommended; 0.8 CARRY.
+(rule "Minimum Text"
+(constraint text_thickness (min 0.15mm))
+(constraint text_height (min 0.8mm))
+(layer "?.Silkscreen"))
+
+(rule "Pad to Silkscreen"
+(constraint silk_clearance (min 0.15mm))
+(layer outer)
+(condition "A.Type == 'pad' && (B.Type == 'text' || B.Type == 'graphic')"))

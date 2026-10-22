@@ -1,0 +1,578 @@
+# Layout requirements for the ALPHA15 port.
+#
+# Source: the connector diagram and assembly drawing in the Koheron ALPHA15
+# user guide, plus `references/P+R references/koheron_ALPHA15_V1_REV1.pdf` and
+# the STEP model beside it. This is the only mechanical information Koheron
+# publishes, and it is enough to fix the thing that cannot be derived from a
+# netlist: which edge each connector comes out of, and what has to sit near
+# what.
+#
+# Read by `bdgen.layout.spec.load()`. Every key is validated and unknown keys
+# are errors -- a requirements file that quietly does nothing because of a typo
+# is worse than no file, because the placer then optimises an objective the
+# author believes has a constraint in it.
+#
+# The arrangement, read off the diagram:
+#
+#     left edge, top to bottom        right edge, top to bottom
+#       OUT0  RF DAC   (SMA)            power supply  (barrel jack)
+#       OUT1  RF DAC   (SMA)            Ethernet      (RJ45)
+#       IN0   RF ADC   (SMA)            USB           (type A)
+#       IN1   RF ADC   (SMA)            micro USB     <- not modelled
+#       CLKI  clock in (SMA)            microSD
+#       CLKO  clock out(SMA)
+#
+# Two things here are load-bearing rather than cosmetic.
+#
+# The two groups are on opposite edges, and that is the point: six SMA ports
+# carrying the analogue signal chain sit as far as the board allows from the
+# power jack, Ethernet magnetics, USB and SD -- the four loudest things on the
+# board. Getting it backwards fails no electrical check; it just produces a
+# worse noise floor than the board being replaced.
+#
+# And the framework had it mirrored. Before this file existed, edges came from
+# a keyword table matching footprint library names, which put the SMAs on the
+# right and the bulk connectors on the left -- a mirror image of the real
+# product, self-consistent, and violating nothing. Only a stated right answer
+# can catch a wrong mechanical decision.
+#
+# Known gaps against the real board, recorded rather than quietly reconciled,
+# because each is a gap in `alpha15_spec.py` and not in this file:
+#   * the micro USB (UART0 over FTDI) is missing from the capture;
+#   * J11 is really the debug/JTAG header, not a second expansion connector;
+#   * mounting holes and the outline chamfer are not modelled at all, and the
+#     assembly drawing shows four corner holes with standoffs.
+
+notes: >
+  Koheron ALPHA15 user guide connector diagram and assembly drawing.
+  Outline is an upper bound from the datasheet -- see DECISIONS D-010.
+
+board:
+  # Measured from the supplied STEP model, not the datasheet. The datasheet's
+  # 113 x 108 x 27 mm is the *enclosure* envelope -- the 27 mm of height gives
+  # that away -- and using it left the board 14.6% larger in area than the real
+  # PCB, which quietly absorbed any density problem. Isolating the dense PCB
+  # slab at z = 0 puts the board at X 0..102, Y -98..0. See D-010.
+  outline_mm: [102, 99]
+  # Ten, matching designs/alpha15_stackup.py. Stated here because until it was,
+  # nothing stated it at all: the loader dropped the key, so this board took
+  # Board's default of four while its own stackup module built ten, and no
+  # check compared them. fab.layer_count is what found it.
+  #
+  # It still reports ten as short of the fourteen its escape model wants -- 19
+  # signals sit at ball rings 8-10, past the eight rows the stackup budgets.
+  # That is an open question recorded in DECISIONS D-019, not an oversight, and
+  # the number here tracks the stackup that actually exists rather than the one
+  # the argument might end at.
+  layers: 10
+  # Decided: 10 layers with filled-and-capped via-in-pad under the FCVG784,
+  # rather than 14 layers. See DECISIONS D-024. The deciding number is not the
+  # layer count but the via aspect ratio it forces: 14 layers puts the board at
+  # ~2.34 mm, and the 0.20 mm escape via at 11.7:1, past ordinary plating --
+  # while 10 layers keeps it at 1.6 mm and 8.0:1.
+  via_in_pad: true
+  margin_mm: 2.0
+  origin_note: >
+    measured from the supplied STEP model (dense PCB slab at z=0), superseding
+    the datasheet enclosure dimensions -- DECISIONS D-010
+
+edge_groups:
+
+  rf_ports:
+    edge: left
+    # top to bottom: OUT0, OUT1, IN0, IN1, CLKI, CLKO. Since the SMA
+    # connectors were renumbered to run in physical order this is also plain
+    # reference order, but it stays written out so a future renumbering cannot
+    # silently change the arrangement.
+    refs: [J2, J3, J4, J5, J6, J7]
+    order: given
+    # Centre-to-centre: 13.9 mm, measured off ALPHA15_connectors.png at
+    # 126 px between SMA centres against a per-axis scale fixed from the
+    # outline. Was 15.0, read by eye from the same drawing as "roughly 14-16".
+    #
+    # The mounting holes settled it. At 15.0 the group spans 75 mm centred on
+    # 49.5, which puts J2's courtyard edge at y = 8.0 against the top-left
+    # standoff keepout ending at y = 8.9 -- 0.9 mm of overlap on a locked part
+    # the legaliser cannot move. At 13.9 the group spans 69.5 mm and clears
+    # both corner holes by about 1.9 mm. Two independent measurements of the
+    # same drawing agreeing on the tighter number, and a mechanical clash that
+    # only exists at the looser one.
+    #
+    # Still above the 12.7 mm (0.5") conventional for SMA. The constraint is
+    # spanner and cable-boot access, not the footprint -- the courtyard is only
+    # 8.34 mm.
+    pitch_mm: 13.9
+    # End-launch: the board outline passes through the footprint origin, so the
+    # part is placed against the outline rather than fitted inside the margin.
+    # A vertical through-board SMA would put the launch in the middle of the
+    # copper and force a via at the highest-frequency point on the board.
+    flush: true
+    # 180, so the connector body hangs *off* the left edge with only the launch
+    # pads on the board. At rotation 0 this footprint puts its body and keepout
+    # inward (courtyard x -0.9..13.8 relative to the origin) and the whole
+    # connector sits on the board pointing into it -- geometrically legal,
+    # DRC-clean, and unbuildable. At 180 the courtyard runs -10.7..4.0: body
+    # outside, pads inside, which is what an end-launch is.
+    rotation: 180
+    note: >
+      six SMA carrying the whole analogue signal chain, deliberately opposite
+      the digital and power connectors
+
+  bulk_io:
+    edge: right
+    # top to bottom: power, Ethernet, USB-A, micro USB, microSD -- the real
+    # board's order. J13 (micro USB, UART0 over an FT230XS) was added to the
+    # capture after this file was first written; until it was named here it fell
+    # back to footprint-keyword anchoring and landed on top of J4 and J5, two
+    # locked SMAs, for 0.397 mm2 of courtyard overlap the legaliser could not
+    # resolve because all three parts were locked.
+    refs: [J1, J8, J12, J13, J9]
+    order: given
+    # 2.0 mm, not 3.0, and the corner standoffs set it. The five members'
+    # courtyards total 69.97 mm along the edge; the two right-hand M3 standoff
+    # keepouts leave y 9.00 to 90.00, so 81.00 mm. At 3.0 mm gaps the group
+    # needed 81.97 mm and J9 ended up 2.68 mm2 inside the bottom-right hole --
+    # a locked-versus-locked clash the legaliser cannot resolve. At 2.0 mm it
+    # needs 77.97 mm and clears both holes by about 1.5 mm.
+    #
+    # This is the mechanical features feeding back into connector packing,
+    # which is the point of declaring both: adding the micro USB as a fifth
+    # member made a 3 mm gap infeasible, and nothing but the arithmetic said so.
+    spacing_mm: 2.0
+    # These are all "Horizontal" footprints: the body, and so the mating
+    # opening, extends along +Y from the pads. On the right edge the opening
+    # has to face +X, which is a quarter turn.
+    rotation: 270
+    note: >
+      power jack, RJ45, USB-A, microSD -- the four noisiest interfaces, kept
+      together and away from the RF edge
+
+  expansion:
+    edge: bottom
+    # A card edge, not a header: 29 gold fingers per face at 2.54 mm, 71.12 mm
+    # of contacts, measured off the assembly render. The board's own copper is
+    # the connector, so this group reserves the edge rather than a component
+    # body, and the outline needs plating and a chamfer along the finger span.
+    #
+    # `bottom` is the high-y edge, which is the render's top: the ABLNO VCXO
+    # sits just inside the fingers there, and it is identifiable in the render
+    # because its lid measures 9.0 x 14.5 mm against the datasheet's 9.2 x 14.8.
+    refs: [J10]
+    order: given
+    flush: true
+    # The footprint's mating side is its -y edge, so on the high-y board edge
+    # the fingers only reach the outline after a half turn. At rotation 0 the
+    # part would sit fingers-inward and the contacts would stop 0.25 mm short
+    # of the edge -- close enough to look right and useless once fabricated.
+    rotation: 180
+    spacing_mm: 2.0
+    note: >
+      expansion connector: precision DAC outputs, 4.096 V and 2.5 V
+      references, LVDS clock, I2C1 with interrupt, 10 EXP_IOA at 2.5 V,
+      16 EXP_IOB at 3.3 V, and 12 V / 5 V / +-3.3 V / 2.5 V supplies
+
+# The invariant, not merely the current arrangement. If someone later moves a
+# group, this is what fails.
+opposite:
+  - [rf_ports, bulk_io]
+
+regions:
+
+  # J11 only. J10 was in here too, which was wrong: the expansion-connector
+  # diagram shows a single long header on the *bottom edge* carrying exactly
+  # J10's contract -- precision DAC outputs, both voltage references, the LVDS
+  # clock, I2C1 with interrupt, 10 EXP_IOA, 16 EXP_IOB and all five supplies.
+  # That is a user-facing connector, not a board-to-board stack. If the real
+  # board also carries a mezzanine, it is a connector this capture does not
+  # model.
+  #
+  # J11 stays interior: it is the debug/JTAG header, and the real board brings
+  # the console out over the micro USB instead of to an edge connector, so
+  # there is no published position to match.
+  # The SoC mezzanine socket runs *vertically*, and that is measured rather
+  # than assumed. On the assembly render the fine-pitch strip spans render
+  # y 373..999 px at x 725..780 px, which at 9.96 px/mm and with the render's top
+  # edge being this board's high-y edge puts it at x 72.8..78.3 mm,
+  # y 6.9..69.4 mm: 62.5 mm long, about 5.5 mm wide, on the long axis of the
+  # board and just right of centre.
+  #
+  # The region is a little larger than the measurement in both axes because the
+  # socket *body* is longer than its contact field -- 68.6 mm of moulding around
+  # 63.3 mm of contacts -- and the courtyard adds another 0.5 mm.
+  #
+  # Declaring it matters for more than tidiness. This part is 518 mm2 and, with
+  # the SoC gone, the largest thing on the carrier; left to the placer it became
+  # the "central device", was locked at the board centre, and on one attempt was
+  # packed onto the bottom edge on top of the expansion card edge for 220.94 mm2
+  # of overlap between two locked parts. A measured position removes the
+  # question.
+  mezzanine_socket:
+    refs: [J14]
+    box: [0.7041, 0.0158, 0.7959, 0.7579]
+    rotation: 90
+    note: >
+      200-pin SO-DIMM socket, vertical, right of centre. Position and
+      orientation measured from the assembly render; the module stands in it and
+      is covered by the heatsink that dominates the middle of the real board.
+
+  debug_header:
+    refs: [J11]
+    # A narrow vertical band clear of the central device. Two things had to be
+    # right here and the rules caught both when they were not: at x 0.52-0.68
+    # the band sat on U1's courtyard (85.7 mm2 of overlap and 298 KiCad
+    # violations, because both parts are locked and the legaliser can move
+    # neither); and at rotation 90 a 2x30 header is 39 mm *wide*, so it cannot
+    # lie in a vertical band at all.
+    # Moved left from [0.68 .. 0.76] -- x 68.6..76.5 mm -- because the
+    # mezzanine socket's measured position claims x 71.0..80.0 and the two
+    # regions overlapped by 38.84 mm2. Both are declared and both are locked, so
+    # nothing downstream could resolve it.
+    #
+    # J11 is the one that moves, and the reason is in the note below: this band
+    # was chosen to be clear of the central device, not to match anything on the
+    # real board, which brings the console out over the micro USB instead. The
+    # socket's position is measured off the assembly render. An arbitrary
+    # position yields to an evidence-based one.
+    #
+    # x 64.2..70.1 is the only band that clears both U1 on the monolithic build
+    # -- 38.5..63.5 -- and the socket on the carrier. 5.88 mm for a 4.05 mm
+    # header: tight, and the constraint that made it tight is worth seeing
+    # rather than widening the band until it stops complaining.
+    box: [0.635, 0.10, 0.695, 0.62]
+    rotation: 0
+    note: >
+      the 2x10 debug/JTAG header, interior because the real board has no
+      edge-mounted equivalent -- it brings the console out over the micro USB
+
+  # Fiducials. Three, non-collinear, so a pick-and-place camera can solve for
+  # board rotation as well as offset -- two points only fix translation.
+  #
+  # They carry no nets at all, so the placer has literally no signal about
+  # where they belong and put the first three anywhere there was room: FID2
+  # and FID3 landed mid-board, and DDR_A0's escape via and two EXP_IOB tracks
+  # were then routed straight past them, for 4 clearance, 3 solder-mask-bridge
+  # and 1 hole-clearance violation. A fiducial with copper 0.17 mm away is not
+  # a fiducial; the camera needs contrast.
+  #
+  # Positions are chosen against the mounting holes rather than the corners:
+  # MH1..MH4 sit at (5, 4.9), (97, 4.9), (5, 94.1), (97, 94.1) with 8 mm
+  # standoff keepouts, which own the corners outright. These three bands sit
+  # inboard of those along the short edges.
+  #
+  # **This does not keep copper away from them.** The router models pads and
+  # through-hole courtyards and nothing else -- `Keepout` is a *courtyard*
+  # keepout, for placing parts, and the router never sees it. Putting the
+  # fiducials somewhere uncongested reduces the chance a trace runs past one;
+  # it is not the same as forbidding it. A real copper keepout is a capability
+  # this framework does not have yet.
+  fiducial_bl:
+    refs: [FID1]
+    box: [0.11, 0.02, 0.17, 0.09]
+    note: >
+      bottom-left fiducial, inboard of MH1's 8 mm standoff keepout
+
+  fiducial_br:
+    refs: [FID2]
+    box: [0.83, 0.02, 0.89, 0.09]
+    note: >
+      bottom-right fiducial, inboard of MH2's standoff keepout
+
+  fiducial_tl:
+    refs: [FID3]
+    box: [0.11, 0.91, 0.17, 0.98]
+    note: >
+      top-left fiducial. Third corner rather than fourth so the three are
+      non-collinear, which is what makes rotation solvable
+
+# Anchor each major device beside the connector it drives or is driven by.
+#
+# These are declared preferences, not something the weights are expected to
+# discover. The AD9747 has 32 bus nets to the FPGA against 2 analogue outputs,
+# so by any net-counting measure it belongs with the FPGA; weighting the
+# outputs 60x only moved it from 78 mm to 66 mm. Clustering cannot fix it
+# either, because the one-big-component-per-cluster post-condition puts every
+# connector in a cluster of its own by construction, so a DAC and its SMA can
+# never share a block.
+anchor:
+  # The output buffer is what the connector feeds, not the DAC -- the same
+  # correction the ADC side already carries below, and for the same reason.
+  #
+  # These two used to name U4 with a 10 mm bound, from a capture in which the
+  # SMA was wired straight onto the AD9747's current output. Now that the
+  # output stage exists, the 50 ohm line to OUT0 leaves U46's output pin
+  # through a 49.9 ohm back-match, and the DAC drives a ~1 V current node into
+  # the buffer's FET input a little further back. So the millimetres belong to
+  # U46/U47, and the shield can geometry agrees: pre-placing into the measured
+  # cans puts U46 2.17 mm from J2 and U47 2.17 mm from J3, matched to each
+  # other by construction because the can rows sit on the SMA pitch.
+  #
+  # Symmetric on purpose. These two are also a `matched` set, and an
+  # asymmetric bound (8 mm against 12 mm, as this file first had) pulls
+  # directly against equality -- it makes one path cheaper to shorten than the
+  # other, so the placer obliges and the matched rule then fails.
+  - a: U46
+    b: J2
+    max_mm: 8.0
+    note: >
+      the ADA4817 output buffer to OUT0: a 250 MSPS 50 ohm analogue output,
+      a few mm on the real board and inside a shield can
+  - {a: U47, b: J3, max_mm: 8.0,
+     note: "output buffer to OUT1, matched with OUT0"}
+  # The DAC itself is one can further in, exactly as the connector drawing
+  # shows: a 10 x 10 mm part at x 31..42 mm with the cans at x 6..20 mm, so
+  # about 28 mm on the real board. 22 mm is kept as a bound rather than
+  # dropped, the way U2/U3 are below -- U4 still has to be on this side of the
+  # board and not across it. A 10 mm bound here is not merely hard, it is
+  # unsatisfiable: the two enforced DAC cans occupy x 6..19.9 mm, so U4's
+  # courtyard cannot start before x 20 and J2's ends near x 4.
+  - a: U4
+    b: J2
+    max_mm: 22.0
+    note: >
+      AD9747 to OUT0, one can further in than the buffer it drives
+  - {a: U4, b: J3, max_mm: 22.0, note: "AD9747 to OUT1, matched with OUT0"}
+  # The range-select switch is what the connector feeds, not the ADC. The shield
+  # cans said so before the netlist did: the real board has an outer can per
+  # channel holding the ADG419 and its divider, and an inner can holding the
+  # LTC2387. Pre-placing into the measured cans put U40 2.17 mm from J4 and U2
+  # 17.3 mm away -- and the 8 mm anchor on U2 then failed, correctly, because it
+  # named the wrong part for the topology.
+  - a: U40
+    b: J4
+    max_mm: 8.0
+    note: >
+      ADG419 range switch to IN0. This is the 1 MOhm input node, so it is the
+      one where every mm of track is an antenna -- the ADC sits behind it.
+  - {a: U41, b: J5, max_mm: 8.0, note: "ADG419 range switch to IN1"}
+  - a: U2
+    b: J4
+    max_mm: 22.0
+    note: >
+      LTC2387-18 ch0 is one can further in than the switch, so 22 mm rather
+      than 8. Kept as a bound rather than dropped: it still has to be on this
+      edge and not across the board.
+  - {a: U3, b: J5, max_mm: 22.0, note: "LTC2387-18 ch1, one can in from IN1"}
+  # Every frequency source sits next to the thing it clocks. This is not four
+  # separate observations, it is one requirement applied four times, and the
+  # weights table now derives it as well -- see the note on
+  # FREQUENCY_SOURCE_WEIGHT in bdgen/layout/cost.py. Declared here as well as
+  # weighted because a weight is a preference the optimiser trades against
+  # everything else, and this is a requirement that can be checked.
+  #
+  # The bound is 8 mm rather than something tighter because it is measured
+  # courtyard-to-courtyard, and a 3.2 x 2.5 mm oscillator 8 mm from a QFN's
+  # courtyard edge is within a few millimetres of the pin itself.
+  # The input stage belongs at the power entry. U21, U22 and U31 all take the
+  # raw 12 V from J1, and they were placed 47.3, 42.4 and 50.7 mm away -- as far
+  # from the jack as anything on the board.
+  #
+  # This is not tidiness. The 12 V input trace carries the entire board current,
+  # about 2.5 A, so 47 mm of it is resistive loss and, more importantly,
+  # inductance in series with a switching converter's input. The input capacitor
+  # is what supplies the switch edge, and it can only do that if it is beside the
+  # converter, which can only be beside the jack. J1's bulk caps C17-C19 are
+  # correctly owned by J1 and sit at the jack; the converter that needs them was
+  # at the other end of the board.
+  #
+  # **The distinction matters and is worth being explicit about.** Only the
+  # regulators on the *input* rail belong here. The low-noise LT3045 LDOs
+  # further down the tree -- U26 through U30, U33 -- belong at their loads, not
+  # at the jack: U29 feeds VDD_3V3_CLK and its job is to be quiet at the clock
+  # block, 60 mm from the jack, which is exactly where it is. A rule that pulled
+  # every regulator to the power entry would make the board worse.
+  - a: U21
+    b: J1
+    max_mm: 12.0
+    note: >
+      12 V to 5 V, the first converter off the jack. Was 47.3 mm away.
+  - a: U22
+    b: J1
+    max_mm: 12.0
+    note: >
+      12 V to 3.3 V. Takes the input rail directly rather than cascading through
+      5 V -- see the RAILS comment in alpha15_polarfire -- so it is an input
+      stage too and belongs at the entry. Was 42.4 mm away.
+  - a: U31
+    b: J1
+    max_mm: 15.0
+    note: >
+      12 V to 6 V, feeding the analogue LDO chain. Looser at 15 mm because its
+      output is a low-current pre-regulator rather than a board rail, so the
+      penalty for a slightly longer input is smaller. Was 50.7 mm away.
+
+  # An interface device belongs at the connector it drives, for the same reason
+  # a crystal belongs at its PHY: the connector cannot move, so the device must.
+  # Both of these were failing badly and for the same reason as the oscillators
+  # -- their nets sat at the default weight of 1.0. That is now derived, and
+  # these two are stated as well because they are requirements rather than
+  # preferences.
+  - a: U15
+    b: J12
+    max_mm: 15.0
+    note: >
+      the ULPI USB PHY drives the USB-A host port directly on USB_DP/USB_DM. It
+      was placed 23.3 mm away, with its ESD array correctly at 4.1 mm and its
+      24 MHz crystal at 7.8 mm -- so the PHY had its own cluster around it and
+      simply was not near the connector.
+  - a: U17
+    b: J13
+    max_mm: 15.0
+    note: >
+      the FT230X bridge exists to serve the micro USB console on MUSB_DP/DM, and
+      was placed 58.8 mm from it. The worst single connector-to-device distance
+      on the board.
+  - a: Y2
+    b: U8
+    max_mm: 8.0
+    note: >
+      25 MHz reference into the DP83867 Ethernet PHY on ETH_XTAL_IN. The net
+      carried weight 1.0 in the default table -- net class "default", one
+      sixtieth of an RF trace -- so nothing kept a crystal near the PHY it
+      clocks. That is now derived rather than relying on this line.
+  - a: Y4
+    b: U15
+    max_mm: 8.0
+    note: >
+      24 MHz reference into the USB3320C ULPI PHY's REFCLK on USB_XTAL_IN. Same story as
+      Y2: net class "default", weight 1.0.
+  - a: Y3
+    b: U1
+    max_mm: 12.0
+    note: >
+      125 MHz LVDS SGMII reference into the SoC on ETH_REFCLK_P/N. Looser than
+      the other three at 12 mm, for two reasons: it is a differential pair
+      driven by a real LVDS output rather than a crystal loaded by its own
+      trace, so length costs skew rather than detuning; and U1 is a 25 mm
+      package, so a courtyard-to-courtyard bound of 8 mm would be measuring
+      from a ball 12 mm from the one that matters.
+      .
+      Note this pair straddles the mezzanine boundary in the carrier build --
+      Y3 stays on the carrier and U1 leaves -- so on that build the constraint
+      is unsatisfiable by construction and the reference crosses the connector.
+      That is a real consequence of the partition and is recorded in TODO.md.
+  - a: Y1
+    b: U5
+    max_mm: 10.0
+    note: >
+      the VCXO and the clock generator it feeds: 111 fs RMS jitter on the
+      LMK04906 means that trace is a jitter budget, not just a net
+  - a: Y1
+    b: J7
+    max_mm: 6.0
+    note: >
+      The VCXO sits adjacent to the CLKO output on the real board -- the
+      assembly drawing shows a large oscillator package hard against the bottom
+      of the SMA column. 6 mm, not the 25 mm this started at.
+      .
+      The layout already achieved 0.21 mm at 25 mm, pulled there by the
+      Y1-to-U5 bound and U5's own anchors. That is exactly why the number is
+      being tightened rather than left alone: a requirement satisfied as a
+      side effect of other constraints is not satisfied, it is lucky, and
+      nothing fails when the luck runs out.
+  - a: U5
+    b: J6
+    max_mm: 25.0
+    note: >
+      CLKI_EXT arrives from J6 straight into the clock generator input
+      comparator
+
+  # The two TMP116 temperature sensors are placed for what they measure, not
+  # for wiring convenience -- both sit on the same I2C0 bus, so connectivity
+  # says nothing about where either belongs. The user guide is explicit: one
+  # beside the voltage reference for temperature compensation in precision
+  # measurements, the other between the clock generator and the RF ADC because
+  # that is the hottest point on the board.
+  - a: U11
+    b: U32
+    max_mm: 6.0
+    note: >
+      T0 beside the 4.096 V reference, so the drift it is there to compensate
+      is the drift it actually sees. U32 is now an ADR4540 at 2 ppm/degC max,
+      with the 2.5 V rail derived from it through a ratio-matched divider and a
+      zero-drift buffer, so the compensation has something real to work on --
+      it was an ADP7118 LDO when this constraint was first written.
+  # T1 is a `between` constraint, not two anchors -- see the `between` section.
+  # Expressed as two anchor bounds the placer satisfied one and abandoned the
+  # other: 0.19 mm from the ADC and 29 mm from the clock generator. Both bounds
+  # were individually reasonable and neither said anything about the midpoint.
+
+# Parts that must lie on the line between two others.
+between:
+  - ref: U12
+    a: U5
+    b: U2
+    # 15 mm, not 6. The guide says T1 is "placed between the clock generator and
+    # the RF ADC which is close to the hottest point on the board" -- that is a
+    # statement about the thermal region, not about a straight line. Measured off
+    # the sensor drawing the real T1 sits around x 47, y 67, which is to the
+    # right of and below the shield cans: in the thermal path between the two
+    # devices, not on the segment joining them. A 6 mm bound also cannot be met
+    # here, because the space between U5 and the ADC is now inside shield cans
+    # that a non-member may not enter.
+    max_mm: 15.0
+    note: >
+      T1, the second TMP116: "placed between the clock generator and the RF ADC
+      which is close to the hottest point on the board". It is measuring the hot
+      spot, so where it sits *is* the specification -- a sensor 29 mm away from
+      the gradient it is meant to read reports a number that is precise and
+      wrong.
+
+# Equal separation, which is a different requirement from short separation:
+# two DAC channels can both be acceptably short and still be badly mismatched.
+matched:
+  # The two 50 ohm output lines, which is where a millimetre actually buys
+  # something: from the back-match resistor at each buffer's output to the SMA
+  # centre pin. Both are 2.17 mm and matched by construction, because the can
+  # rows sit on the SMA pitch -- so this is a guard on that construction
+  # rather than a request the placer has to meet.
+  - pairs: [[U46, J2], [U47, J3]]
+    tolerance_mm: 1.0
+    note: >
+      the ADA4817 output buffers to OUT0/OUT1: the controlled-impedance half
+      of each output path, and the half that leaves the shield can
+  - pairs: [[U4, J2], [U4, J3]]
+    tolerance_mm: 1.0
+    note: >
+      AD9747 OUT0/OUT1 leave one package on one clock, so the two output paths
+      must match rather than merely both be short. They were placed 17.45 mm
+      and 12.41 mm -- 5 mm out of step, which on a 16-bit 250 MSPS converter is
+      a channel-to-channel gain and phase error created purely by layout.
+  - pairs: [[U2, J4], [U3, J5]]
+    tolerance_mm: 1.0
+    note: "LTC2387-18 IN0/IN1: a matched acquisition pair, so skew is a measurement error"
+  - pairs: [[U4, J3], [U2, J4]]
+    tolerance_mm: 1.0
+    note: "requested: the DAC OUT1 and ADC IN0 paths held to the same length"
+
+domain_separation:
+  - a: analog
+    b: power
+    min_mm: 15.0
+    note: >
+      the analogue front end and the switching regulators are the two things on
+      this board that must not share space; 15 mm is the width of the RF shield
+      cans on the real board plus clearance
+
+# What a millimetre costs, by net name or by net class.
+#
+# Every net listed here is in KiCad net class `default` -- they carry no special
+# impedance requirement, being short 50 ohm runs straight into a connector --
+# so nothing about the *class* marks them as critical, and by net count they are
+# invisible: the AD9747 has 32 LVCMOS bus nets to the FPGA against these two
+# outputs. Unweighted, the placer put the DAC 90 mm from the connectors it
+# drives, which is correct optimisation of the wrong objective.
+net_weights:
+  RF_DAC_OUT0: 60
+  RF_DAC_OUT1: 60
+  RF_DAC_OUT0_N: 60
+  RF_DAC_OUT1_N: 60
+  RF_ADC0_AIN_P: 60
+  RF_ADC1_AIN_P: 60
+  CLKI_EXT: 40
+  CLKO_EXT: 40
+  CLKI_EXT_RET: 40
+  CLKO_EXT_N: 40
+  # the VCXO into the clock generator: a jitter path, not a net
+  TCXO_100M: 30
+  TCXO_AC_RET: 30
+  TCXO_VC: 8
