@@ -5,6 +5,27 @@ description: Cluster, floorplan, place, legalise and route a bdgen design into a
 
 # Placing and routing a board
 
+## Default: block-first placement (`bdgen/layout/blocks.py`)
+
+For a new board, start here, not with the optimiser below:
+
+1. Write the floorplan: one rectangle per functional block (side, main part, anchor `c n s e w nw ne sw
+   se`), keep-outs (with a height limit where low parts may enter, e.g. under a card), mounting holes,
+   and for a BGA a `support_block` on the other side for its decoupling. As data:
+   `plan_from_dict({...})` (every key checked) or `Block`/`Keepout`/`BlockPlan` directly.
+2. `layout, rep = place_blocks(design, plan, board)`. Seconds, deterministic.
+3. Read `rep.summary()`, `rep.blocks` (fill, parts inside, strategy) and `rep.overflow`. An overflowing
+   block is a floorplan finding: move or resize blocks and run again.
+4. Look at it: `render_svg(layout, ctx, plan, side, member)` per side. Show the pictures to the person
+   before going further.
+5. Acceptance measure, every run: `rep.pin_distance` (support part pad to the pin it serves). Judge
+   placement on it, not on area or wirelength.
+
+Not yet in it (TODO.md): decoupling on the BGA via grid under a BGA (keep the dog-bone via sites free),
+overflow targets for test points on rails.
+
+## The optimiser pipeline (optional: refining inside blocks, research)
+
 `bdgen/layout/` decides **where things go**. `bdgen/backends/kicad_pcb.py` writes
 the board and lets KiCad judge it. Keep that split: the placer optimises, the
 emitter and DRC verify, and neither is allowed to grade its own homework.

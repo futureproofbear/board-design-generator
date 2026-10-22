@@ -1,5 +1,15 @@
 # Placement
 
+- **The block placer is in the framework** (`bdgen/layout/blocks.py`). On a private design (808 parts,
+  60 blocks, both sides) with the same floorplan and blocks as that design's own placer: 3 parts
+  outside their block against 4, support part to served pin median 4.8 mm against 6.8 mm, parts over
+  10 mm from their pin 182 against 239; 15 s, no pcbnew. *measured, 2026-10*
+- **Assign a shared-rail capacitor to a part in its own block.** Balancing rail capacitors over every
+  part on the rail sends a capacitor the floorplan put at the regulator to a load across the board, and
+  the target and the measure follow it. Restricting the choice to the block's parts (a support block
+  counting as part of the block it serves) cut the median distance by a third. *measured, same*
+- **Height-limited keep-outs, not special cases.** An area under a card or a shield is a keep-out with
+  a maximum height; a low-profile block is a block with one. *observed, same*
 - **Block-first.** A floorplan of functional blocks (each with its main part, anchor edge and side),
   reviewed as a picture by a person, then deterministic placement of each block's parts inside its block.
   It gave sensible placements on the first pass where a global optimiser with good metrics did not

@@ -30,13 +30,23 @@ def _project_root() -> str:
 
 
 def _extra_footprint_dirs() -> list:
-    """Any *.pretty supplied under references/, alongside vendor symbols."""
+    """Any *.pretty supplied under references/, alongside vendor symbols, and
+    the design's own: BDGEN_FOOTPRINT_DIRS (os.pathsep-separated), each a
+    .pretty folder or a folder searched for them."""
     out = []
-    refs = os.path.join(_project_root(), "references")
-    for dirpath, dirnames, _files in os.walk(refs):
-        for d in dirnames:
-            if d.endswith(".pretty"):
-                out.append(os.path.join(dirpath, d))
+    roots = [os.path.join(_project_root(), "references")]
+    for d in os.environ.get("BDGEN_FOOTPRINT_DIRS", "").split(os.pathsep):
+        if not d:
+            continue
+        if d.rstrip("/\\").endswith(".pretty") and os.path.isdir(d):
+            out.append(d)
+        else:
+            roots.append(d)
+    for refs in roots:
+        for dirpath, dirnames, _files in os.walk(refs):
+            for d in dirnames:
+                if d.endswith(".pretty"):
+                    out.append(os.path.join(dirpath, d))
     return out
 
 

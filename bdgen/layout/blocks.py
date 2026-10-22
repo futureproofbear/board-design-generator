@@ -1,0 +1,730 @@
+"""Block-first placement: the framework's default placement flow (FRAMEWORK.md).
+
+A person or an agent declares the floorplan -- one rectangle per functional block, on a side of the board,
+with its main part and where in the block that part sits -- and reviews it as a picture.  This module then
+places every part deterministically:
+
+1. **Membership.**  Declared refs first; then every support part follows the part it serves (the
+   ``decouples`` owner, from the capture or :func:`bdgen.builder.resolve_ownership`); a capacitor on a
+   rail shared by several parts is given to one of them in proportion to its supply pins.  A block may
+   send its small support parts to a *support block* (decoupling on the bottom, under a BGA).
+2. **Order inside a block.**  The main part at its anchor, the block's other active parts, then the
+   support parts by priority: power-stage inductors and capacitors, ESD, other capacitors smallest
+   first, small-signal parts, pull-ups and terminations, test points.
+3. **Position.**  Each part goes to the free position nearest its *target*: the pin of its owner on a
+   net they share (ground left out; among several such pins the least used), else the owner's centre,
+   else the block anchor.  A 0.05 mm occupancy grid per side, courtyard clearance, rotation 0 or 90.
+4. **Retries.**  A block that does not take all its parts is placed again with other strategies (main
+   part in a corner, largest parts first, corner fill); the attempt that leaves the least out wins.
+5. **Overflow.**  What still does not fit goes to the nearest free area outside every block, then to
+   the other side if the part is low enough, and the block is reported as too small.  An overflowing
+   block is a floorplan finding: move or resize the block and run again (it takes seconds).
+
+Why block-first and not the optimiser: see RETROSPECTIVE.md and knowledge/placement.md.  The optimiser
+in this package stays available for refining inside blocks.
+
+The result is an ordinary :class:`Layout` plus a :class:`BlockReport`: per block its area, fill,
+parts inside and overflow, and per support part the distance from its pad to the pin it serves -- an
+electrical acceptance measure, printed every run, because the area metrics cannot see a capacitor that
+is in its block but 15 mm from its pin.
+"""
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from bdgen.builder import SUPPORT_PREFIXES, _is_connector_ref, _prefix, resolve_ownership
+from bdgen.layout import geometry as geo
+from bdgen.layout.geometry import Box
+from bdgen.layout.model import BOTTOM, TOP, Board, Layout, LayoutContext, Placement
+
+ANCHORS = ("c", "n", "s", "e", "w", "nw", "ne", "sw", "se")
+
+#: (anchor of the main part, order of the support parts, target, rotations tried first)
+#: "own" = the block's declared anchor; "prio" = by priority; "big" = largest first;
+#: "pin" = next to the pin served; "fill" = into the anchor corner, rows of equal parts
+STRATEGIES = (("own", "prio", "pin", (0, 90)), ("own", "big", "pin", (0, 90)),
+              ("nw", "big", "pin", (0, 90)), ("nw", "big", "pin", (90, 0)),
+              ("se", "big", "pin", (0, 90)), ("se", "big", "pin", (90, 0)),
+              ("ne", "big", "pin", (0, 90)), ("sw", "big", "pin", (90, 0)),
+              ("nw", "big", "fill", (0, 90)), ("nw", "big", "fill", (90, 0)),
+              ("se", "big", "fill", (0, 90)), ("se", "big", "fill", (90, 0)),
+              ("ne", "big", "fill", (90, 0)), ("sw", "big", "fill", (90, 0)))
+
+
+@dataclass
+class Block:
+    name: str
+    box: Box                          # board millimetres, y down
+    side: str = TOP
+    main: str = ""                    # the block's main part, placed first at the anchor
+    anchor: str = "c"                 # c n s e w nw ne sw se: where in the block the main part sits
+    refs: tuple = ()                  # further declared members
+    rotation: float = None            # the main part's rotation; None tries 0 and 90
+    support_block: str = ""           # where this block's small support parts go (a block on the other side)
+    max_height_mm: float = None       # a low-profile block (under a card, a shield)
+    note: str = ""
+
+
+@dataclass
+class Keepout:
+    box: Box
+    side: str = "both"                # top | bottom | both
+    max_height_mm: float = 0.0        # parts up to this height may enter; 0 = nothing
+    note: str = ""
+
+
+@dataclass
+class BlockPlan:
+    blocks: dict                      # name -> Block
+    keepouts: list = field(default_factory=list)
+    fixed: dict = field(default_factory=dict)    # ref -> Placement: mechanical parts, placed as given
+    holes: list = field(default_factory=list)    # (x, y, radius) mounting holes, both sides
+    clearance_mm: float = 0.25        # courtyard to courtyard
+    ic_clearance_mm: float = 1.0      # ring kept free around an active part when placing the next one
+    edge_margin_mm: float = 0.5       # courtyard to board edge (fixed parts excepted)
+    grid_mm: float = 0.05
+    support_max_area_mm2: float = 2.5  # support parts this small may go to a support block (0402, 0603)
+    support_max_height_mm: float = 1.2
+    other_side_max_height_mm: float = 2.0  # overflow onto the other side only up to this height
+
+    def validate(self, design) -> list:
+        """Problems with the plan itself, as messages (empty when it is usable)."""
+        out = []
+        for b in self.blocks.values():
+            if b.side not in (TOP, BOTTOM):
+                out.append("block %s: side %r (top or bottom)" % (b.name, b.side))
+            if b.anchor not in ANCHORS:
+                out.append("block %s: anchor %r (one of %s)" % (b.name, b.anchor, " ".join(ANCHORS)))
+            if b.box.w <= 0 or b.box.h <= 0:
+                out.append("block %s: empty box" % b.name)
+            for r in ((b.main,) if b.main else ()) + tuple(b.refs):
+                if r not in design.instances:
+                    out.append("block %s: %s is not in the design" % (b.name, r))
+            if b.support_block and b.support_block not in self.blocks:
+                out.append("block %s: support block %s is not declared" % (b.name, b.support_block))
+        seen = {}
+        for b in self.blocks.values():
+            for r in ((b.main,) if b.main else ()) + tuple(b.refs):
+                if r in seen and seen[r] != b.name:
+                    out.append("%s is declared in blocks %s and %s" % (r, seen[r], b.name))
+                seen[r] = b.name
+        return out
+
+
+@dataclass
+class BlockReport:
+    blocks: dict = field(default_factory=dict)        # name -> dict of figures
+    overflow: list = field(default_factory=list)      # refs placed outside their block
+    unplaced: list = field(default_factory=list)      # refs with no room anywhere
+    unassigned: list = field(default_factory=list)    # refs that belong to no block
+    pin_distance: dict = field(default_factory=dict)  # support ref -> (owner, pin, mm pad to pin)
+    owners_balanced: dict = field(default_factory=dict)  # ref -> owner given here (shared-rail parts)
+
+    def summary(self) -> dict:
+        d = sorted(v[2] for v in self.pin_distance.values())
+        return {"blocks": len(self.blocks), "overflow": len(self.overflow), "unplaced": len(self.unplaced),
+                "unassigned": len(self.unassigned),
+                "support_pin_mm_median": round(d[len(d) // 2], 2) if d else None,
+                "support_pin_mm_p90": round(d[int(len(d) * 0.9)], 2) if d else None,
+                "support_over_5mm": sum(1 for x in d if x > 5.0)}
+
+
+# ---------------------------------------------------------------------------- membership
+
+def _active(ref: str) -> bool:
+    return _prefix(ref) not in SUPPORT_PREFIXES
+
+
+def _ground(name: str) -> bool:
+    n = name.upper()
+    return n.startswith(("GND", "AGND", "DGND", "PGND", "VSS")) or n in ("EARTH",)
+
+
+def assign_owners(design, declared: dict = None) -> dict:
+    """Owner of every support part: recorded, inferred from local nets (resolve_ownership), or -- for
+    parts on shared rails only -- the active part on that rail with the fewest parts per supply pin so
+    far.  With ``declared`` ({ref: set of block names}), a support part declared in a block takes its owner among the
+    active parts of that block when any of them is on its nets: a rail capacitor the floorplan puts in
+    the regulator block serves the regulator, not a load across the board.  Returns {ref: owner} for the
+    choices made here (also written to the design as ``decouples``, ``owner_source = "balanced"``)."""
+    declared = declared or {}
+    resolve_ownership(design)
+    load, given = {}, {}
+    for inst in design.instances.values():
+        o = inst.attributes.get("decouples")
+        if o:
+            load[o] = load.get(o, 0) + 1
+    for ref in sorted(design.instances, key=lambda r: (_prefix(r), len(r), r)):
+        inst = design.instances[ref]
+        if _active(ref) or inst.attributes.get("decouples"):
+            continue
+        cands = {}
+        for net in design.nets_on(ref).values():
+            if _ground(net.name):
+                continue
+            for c in net.connections:
+                if c.ref != ref and _active(c.ref):
+                    cands[c.ref] = cands.get(c.ref, 0) + 1
+        if not cands:
+            continue
+        mine = declared.get(ref) or set()
+        local = {r: n for r, n in cands.items() if mine & declared.get(r, set())}
+        cands = local or cands
+        owner = min(sorted(cands), key=lambda r: (load.get(r, 0) / cands[r], r))
+        inst.attributes["decouples"] = owner
+        inst.attributes["owner_source"] = "balanced"
+        load[owner] = load.get(owner, 0) + 1
+        given[ref] = owner
+    return given
+
+
+def _owner(design, ref: str, depth: int = 4) -> str:
+    """The active part a support part serves, following support-of-support chains."""
+    seen = set()
+    while ref and not _active(ref) and depth > 0 and ref not in seen:
+        seen.add(ref)
+        ref = design.instances[ref].attributes.get("decouples", "") if ref in design.instances else ""
+        depth -= 1
+    return ref if ref and _active(ref) else ""
+
+
+def membership(design, ctx, plan: BlockPlan) -> tuple:
+    """({ref: block name}, [unassigned refs])"""
+    member = {}
+    for b in plan.blocks.values():
+        for r in ((b.main,) if b.main else ()) + tuple(b.refs):
+            member[r] = b.name
+    unassigned = []
+    for ref in sorted(design.instances):
+        if ref in member or ref in plan.fixed:
+            continue
+        own = _owner(design, ref)
+        blk = member.get(own)
+        if blk is None:
+            unassigned.append(ref)
+            continue
+        sb = plan.blocks[blk].support_block
+        if (sb and not _active(ref) and _prefix(ref) in ("C", "R", "FB")
+                and ctx.keepout[ref].area <= plan.support_max_area_mm2
+                and ctx.height[ref][0] <= plan.support_max_height_mm):
+            blk = sb
+        member[ref] = blk
+    return member, unassigned
+
+
+# ---------------------------------------------------------------------------- priorities
+
+_OHMS = re.compile(r"\s*([0-9.]+)\s*(m|k|M)?\s*(Ω|R|ohm)")
+_POWER_PIN = re.compile(r"^(P?VIN\d?|IN\d?|V?OUT\d?|SW\d?|LX\d?|PVDD|SVIN|VLDOIN|VO|BST|BOOT)$", re.I)
+
+
+def _ohms(value: str):
+    m = _OHMS.match(value or "")
+    return float(m.group(1)) * {"m": 1e-3, "k": 1e3, "M": 1e6, None: 1.0}[m.group(2)] if m else None
+
+
+def priority(design, ref: str) -> int:
+    """0 active, 1 inductors and ESD, 2 power-stage parts, 3 capacitors, 4 other, 5 pull-ups and
+    terminations, 6 test points."""
+    p = _prefix(ref)
+    inst = design.instances[ref]
+    if _active(ref):
+        return 0
+    nets = design.nets_on(ref)
+    if p == "L":
+        return 1
+    if p == "D":
+        if any(_is_connector_ref(design, c.ref) for n in nets.values() for c in n.connections):
+            return 1
+        return 2
+    if p == "FB":
+        return 2
+    owner = _owner(design, ref)
+    if p in ("C", "R") and owner:
+        oi = design.instances[owner]
+        for n in nets.values():
+            for c in n.connections:
+                if c.ref == owner and oi.part.has_pin(c.pin) and _POWER_PIN.match(oi.part.pin(c.pin).name):
+                    return 2
+    if p == "R" and (_ohms(inst.value) or 1e9) <= 1.0:
+        return 2                                  # current-sense shunt
+    if p == "C":
+        return 3
+    if p == "TP":
+        return 6
+    if p == "R" and any(n.is_power for n in nets.values()):
+        return 5                                  # pull-up / pull-down / termination
+    return 4
+
+
+# ---------------------------------------------------------------------------- the grid
+
+class _Grid:
+    def __init__(self, board: Board, plan: BlockPlan):
+        self.g = plan.grid_mm
+        self.nx = int(math.floor(board.width_mm / self.g + 1e-9))
+        self.ny = int(math.floor(board.height_mm / self.g + 1e-9))
+        self.occ = {s: np.zeros((self.ny, self.nx), dtype=np.uint8) for s in (TOP, BOTTOM)}
+        self.inblock = {s: np.zeros((self.ny, self.nx), dtype=np.uint8) for s in (TOP, BOTTOM)}
+        self.blocks = plan.blocks
+        self.keepouts = plan.keepouts
+        self._masks = {}
+        for b in plan.blocks.values():
+            i0, j0, i1, j1 = self.cells(b.box)
+            self.inblock[b.side][j0:j1, i0:i1] = 1
+        yy, xx = np.mgrid[0:self.ny, 0:self.nx]
+        for hx, hy, r in plan.holes:
+            m = ((xx + 0.5) * self.g - hx) ** 2 + ((yy + 0.5) * self.g - hy) ** 2 <= r ** 2
+            for s in (TOP, BOTTOM):
+                self.occ[s][m] = 1
+
+    def cells(self, b: Box) -> tuple:
+        g = self.g
+        return (max(int(math.floor(b.x0 / g + 1e-9)), 0), max(int(math.floor(b.y0 / g + 1e-9)), 0),
+                min(int(math.ceil(b.x1 / g - 1e-9)), self.nx), min(int(math.ceil(b.y1 / g - 1e-9)), self.ny))
+
+    def mark(self, side: str, b: Box) -> None:
+        i0, j0, i1, j1 = self.cells(b)
+        self.occ[side][j0:j1, i0:i1] = 1
+
+    def keepout_mask(self, side: str, height: float, outside_blocks_except: str = None):
+        """Cells closed to a part of this height: keep-outs it is too tall for, low-profile blocks it is
+        too tall for, and (outside_blocks_except) every block but one."""
+        key = (side, round(height, 3), outside_blocks_except)
+        if key not in self._masks:
+            m = np.zeros((self.ny, self.nx), dtype=np.uint8)
+            for k in self.keepouts:
+                if k.side in (side, "both") and height > k.max_height_mm:
+                    i0, j0, i1, j1 = self.cells(k.box)
+                    m[j0:j1, i0:i1] = 1
+            for b in self.blocks.values():
+                if b.side == side and b.max_height_mm is not None and height > b.max_height_mm:
+                    i0, j0, i1, j1 = self.cells(b.box)
+                    m[j0:j1, i0:i1] = 1
+            if outside_blocks_except is not None:
+                m |= self.inblock[side]
+                own = self.blocks.get(outside_blocks_except)
+                if own is not None and own.side == side:
+                    i0, j0, i1, j1 = self.cells(own.box)
+                    m[j0:j1, i0:i1] = 0
+            self._masks[key] = m
+        return self._masks[key]
+
+    def find(self, side, cw, ch, area: Box, target, clr, mask):
+        """Lower-left cell of the free cw x ch window nearest target inside area, or None."""
+        g = self.g
+        i0, j0 = int(math.floor(area.x0 / g + 1e-9)), int(math.floor(area.y0 / g + 1e-9))
+        i1, j1 = int(math.ceil(area.x1 / g - 1e-9)) - cw, int(math.ceil(area.y1 / g - 1e-9)) - ch
+        i0, j0, i1, j1 = max(i0, 0), max(j0, 0), min(i1, self.nx - cw), min(j1, self.ny - ch)
+        if i1 < i0 or j1 < j0:
+            return None
+        ok = _window_free(self.occ[side], i0, i1, j0, j1, cw, ch, int(math.ceil(clr / g - 1e-9)))
+        if mask is not None:
+            ok &= _window_free(mask, i0, i1, j0, j1, cw, ch, 0)
+        if not ok.any():
+            return None
+        jj, ii = np.nonzero(ok)
+        cx, cy = (i0 + ii + cw / 2) * g, (j0 + jj + ch / 2) * g
+        d2 = (cx - target[0]) ** 2 + (cy - target[1]) ** 2
+        k = int(np.argmin(d2))
+        return i0 + int(ii[k]), j0 + int(jj[k]), float(d2[k])
+
+
+def _window_free(arr, i0, i1, j0, j1, w, h, inf):
+    """bool[j, i] over lower-left cells i0..i1, j0..j1: arr is zero over the w x h window grown by inf."""
+    y0, y1, x0, x1 = j0 - inf, j1 + h + inf, i0 - inf, i1 + w + inf
+    s = np.zeros((y1 - y0, x1 - x0), dtype=np.int32)
+    ya, yb, xa, xb = max(y0, 0), min(y1, arr.shape[0]), max(x0, 0), min(x1, arr.shape[1])
+    if ya < yb and xa < xb:
+        s[ya - y0:yb - y0, xa - x0:xb - x0] = arr[ya:yb, xa:xb]
+    S = np.zeros((s.shape[0] + 1, s.shape[1] + 1), dtype=np.int64)
+    S[1:, 1:] = s.cumsum(0).cumsum(1)
+    ww, hh, ni, nj = w + 2 * inf, h + 2 * inf, i1 - i0 + 1, j1 - j0 + 1
+    tot = S[hh:hh + nj, ww:ww + ni] - S[0:nj, ww:ww + ni] - S[hh:hh + nj, 0:ni] + S[0:nj, 0:ni]
+    return tot == 0
+
+
+def _anchor_point(box: Box, a: str) -> tuple:
+    cx, cy = (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
+    return {"c": (cx, cy), "n": (cx, box.y0), "s": (cx, box.y1), "e": (box.x1, cy), "w": (box.x0, cy),
+            "nw": (box.x0, box.y0), "ne": (box.x1, box.y0), "sw": (box.x0, box.y1),
+            "se": (box.x1, box.y1)}[a]
+
+
+# ---------------------------------------------------------------------------- the placer
+
+class _Placer:
+    def __init__(self, design, ctx: LayoutContext, plan: BlockPlan, board: Board):
+        self.d, self.ctx, self.plan, self.board = design, ctx, plan, board
+        self.grid = _Grid(board, plan)
+        self.placed = {}                  # ref -> Placement
+        self.crt = {}                     # ref -> courtyard Box on the board
+        self.pin_use = {}
+
+    # geometry of a ref at a side and rotation, relative to its origin
+    def local(self, ref, side, rot) -> Box:
+        return geo.rotated_box(self.ctx.keepout[ref], 0.0, 0.0, rot, side == BOTTOM)
+
+    def commit(self, ref, side, rot, ox, oy, locked=False, note="") -> None:
+        b = self.local(ref, side, rot)
+        crt = Box(ox + b.x0, oy + b.y0, ox + b.x1, oy + b.y1)
+        self.grid.mark(side, crt)
+        if not self.ctx.geom[ref].smd_only:              # through-hole: both sides
+            self.grid.mark(BOTTOM if side == TOP else TOP, crt)
+        self.placed[ref] = Placement(ref, ox, oy, float(rot), side, locked=locked, note=note)
+        self.crt[ref] = crt
+
+    def unplace(self, refs) -> None:
+        for r in refs:
+            self.placed.pop(r, None)
+            self.crt.pop(r, None)
+
+    def try_place(self, ref, side, area: Box, target, clr=None, outside_except=None, rots=(0, 90)) -> bool:
+        clr = self.plan.clearance_mm if clr is None else clr
+        h = self.ctx.height[ref][0]
+        mask = self.grid.keepout_mask(side, h, outside_except)
+        big = area.w * area.h >= 2500
+        radii = (8, 20, 45, None) if big else (None,)
+        best = None
+        for rad in radii:
+            box = area if rad is None else Box(max(area.x0, target[0] - rad), max(area.y0, target[1] - rad),
+                                               min(area.x1, target[0] + rad), min(area.y1, target[1] + rad))
+            best = None
+            for rot in rots:
+                b = self.local(ref, side, rot)
+                g = self.grid.g
+                cw, ch = int(math.ceil(b.w / g - 1e-6)), max(int(math.ceil(b.h / g - 1e-6)), 1)
+                cw = max(cw, 1)
+                r = self.grid.find(side, cw, ch, box, target, clr, mask)
+                if r is not None and (best is None or r[2] < best[0] - 1e-9):
+                    best = (r[2], rot, r[0], r[1], b)
+            if best is not None and (rad is None or math.sqrt(best[0]) <= rad - 3):
+                break
+        if best is None:
+            return False
+        _, rot, i, j, b = best
+        self.commit(ref, side, rot, i * self.grid.g - b.x0, j * self.grid.g - b.y0)
+        return True
+
+    def centre(self, ref) -> tuple:
+        c = self.crt[ref]
+        return (c.cx, c.cy)
+
+    def pin_target(self, ref, owner):
+        """Board position of the owner's pin on a net shared with ref (ground left out), the least used
+        one; None if there is none."""
+        if owner not in self.placed:
+            return None
+        mine = {n for n in self.d.nets_on(ref) if not _ground(n)}
+        p = self.placed[owner]
+        pins = []
+        for n in sorted(mine):
+            for c in self.d.nets[n].connections:
+                pad = self.ctx.pads[owner].get(c.pin) if c.ref == owner else None
+                if pad is not None:
+                    pins.append((c.pin, geo.transform(pad.x, pad.y, p.x, p.y, p.rotation, p.flipped)))
+        if not pins:
+            return None
+        num, xy = min(pins, key=lambda q: (self.pin_use.get((owner, q[0]), 0), q[0]))
+        self.pin_use[(owner, num)] = self.pin_use.get((owner, num), 0) + 1
+        return xy
+
+    # one block, one strategy
+    def place_block(self, blk: Block, todo, strat) -> tuple:
+        anchor, order, tmode, rots = strat
+        base = _anchor_point(blk.box, blk.anchor if anchor == "own" else anchor)
+        fails, main_failed = [], False
+        actives = [r for r in todo if _active(r)]
+        actives.sort(key=lambda r: (r != blk.main, -self.ctx.keepout[r].area if order == "big" else 0, r))
+        for r in actives:
+            if r == blk.main:
+                mr = (blk.rotation,) if blk.rotation is not None else rots
+                if not (self.try_place(r, blk.side, blk.box, base, rots=mr)
+                        or self.try_place(r, blk.side, blk.box, base, 0.0, rots=mr)):
+                    fails.append(r)
+                    main_failed = True
+            elif order == "prio":
+                if not (self.try_place(r, blk.side, blk.box, base, self.plan.ic_clearance_mm)
+                        or self.try_place(r, blk.side, blk.box, base)):
+                    fails.append(r)
+            elif not (self.try_place(r, blk.side, blk.box, base, rots=rots[:1])
+                      or self.try_place(r, blk.side, blk.box, base, rots=rots[1:])):
+                fails.append(r)
+        rest = [r for r in todo if not _active(r)]
+        if order == "prio":
+            rest.sort(key=lambda r: (priority(self.d, r), self.ctx.keepout[r].area, r))
+        else:
+            rest.sort(key=lambda r: (-self.ctx.keepout[r].area, r))
+        main_xy = self.centre(blk.main) if blk.main in self.placed else None
+        for r in rest:
+            if tmode == "fill":
+                tgt = base
+            else:
+                own = _owner(self.d, r)
+                tgt = self.pin_target(r, own) or (self.centre(own) if own in self.placed else None) \
+                    or main_xy or base
+            ok = (self.try_place(r, blk.side, blk.box, tgt, rots=rots[:1])
+                  or self.try_place(r, blk.side, blk.box, tgt, rots=rots[1:])) if tmode == "fill" \
+                else self.try_place(r, blk.side, blk.box, tgt)
+            if not ok:
+                fails.append(r)
+        return fails, main_failed
+
+    def run(self, member: dict) -> tuple:
+        plan = self.plan
+        for ref, p in plan.fixed.items():
+            self.commit(ref, p.side, p.rotation, p.x, p.y, locked=True, note="fixed")
+        by_block = {}
+        for r, b in member.items():
+            if r not in plan.fixed:
+                by_block.setdefault(b, []).append(r)
+        overflow, too_small = [], []
+        # top blocks first, so the parts under a block find their owners already placed
+        order = sorted(by_block, key=lambda b: (plan.blocks[b].side == BOTTOM, b))
+        for name in order:
+            blk = plan.blocks[name]
+            todo = sorted(r for r in by_block[name] if r not in self.placed)
+            if not todo:
+                continue
+            best = None
+            for strat in STRATEGIES:
+                snap = {s: self.grid.occ[s].copy() for s in (TOP, BOTTOM)}
+                use = dict(self.pin_use)
+                fails, main_failed = self.place_block(blk, todo, strat)
+                score = (main_failed, round(sum(self.ctx.keepout[r].area for r in fails), 3), len(fails))
+                state = {r: (self.placed.get(r), self.crt.get(r)) for r in todo}
+                if best is None or score < best[0]:
+                    best = (score, strat, {s: self.grid.occ[s].copy() for s in (TOP, BOTTOM)}, state,
+                            fails, main_failed, dict(self.pin_use))
+                if not fails:
+                    break
+                for s in (TOP, BOTTOM):
+                    self.grid.occ[s][:] = snap[s]
+                self.unplace(todo)
+                self.pin_use = use
+            score, strat, occ, state, fails, main_failed, use = best
+            for s in (TOP, BOTTOM):
+                self.grid.occ[s][:] = occ[s]
+            self.unplace(todo)
+            for r, (pl, crt) in state.items():
+                if pl is not None:
+                    self.placed[r], self.crt[r] = pl, crt
+            self.pin_use = use
+            blk.note = blk.note or ""
+            self._strategy = getattr(self, "_strategy", {})
+            self._strategy[name] = strat
+            if main_failed:
+                too_small.append(name)
+            overflow += fails
+        # overflow: outside every block, same side, then the other side, then inside other blocks
+        m = plan.edge_margin_mm
+        whole = Box(m, m, self.board.width_mm - m, self.board.height_mm - m)
+        unplaced = []
+        for r in overflow:
+            if r in self.placed:
+                continue
+            blk = plan.blocks[member[r]]
+            own = _owner(self.d, r)
+            tgt = (self.pin_target(r, own) if own else None) or _anchor_point(blk.box, "c")
+            side, other = blk.side, (BOTTOM if blk.side == TOP else TOP)
+            ok = self.try_place(r, side, whole, tgt, outside_except=blk.name)
+            if not ok and self.ctx.height[r][0] <= plan.other_side_max_height_mm:
+                ok = self.try_place(r, other, whole, tgt, outside_except="")
+            if not ok:
+                ok = self.try_place(r, side, whole, tgt)
+            if not ok:
+                unplaced.append(r)
+        return [r for r in overflow if r not in unplaced], unplaced, too_small
+
+
+def place_blocks(design, plan: BlockPlan, board: Board, ctx: LayoutContext = None) -> tuple:
+    """Place a design into a declared floorplan.  Returns (Layout, BlockReport).
+
+    Raises ValueError when the plan itself is wrong (unknown refs, a part in two blocks, a bad side or
+    anchor): a plan that silently does something else is worse than none.
+    """
+    problems = plan.validate(design)
+    if problems:
+        raise ValueError("block plan: " + "; ".join(problems))
+    rep = BlockReport()
+    # declared blocks per part, a support block counting as part of the blocks it serves
+    parents = {}
+    for blk in plan.blocks.values():
+        if blk.support_block and blk.support_block != blk.name:
+            parents.setdefault(blk.support_block, set()).add(blk.name)
+    decl = {}
+    for blk in plan.blocks.values():
+        for r in ((blk.main,) if blk.main else ()) + tuple(blk.refs):
+            decl[r] = {blk.name} | parents.get(blk.name, set())
+    rep.owners_balanced = assign_owners(design, decl)
+    ctx = ctx or LayoutContext(design, board)
+    member, unassigned = membership(design, ctx, plan)
+    rep.unassigned = unassigned
+    pl = _Placer(design, ctx, plan, board)
+    overflow, unplaced, too_small = pl.run(member)
+    rep.overflow, rep.unplaced = overflow, unplaced
+
+    # unassigned parts: next to the parts they connect to, outside the blocks
+    m = plan.edge_margin_mm
+    whole = Box(m, m, board.width_mm - m, board.height_mm - m)
+    for r in unassigned:
+        pts = [pl.centre(c.ref) for n in design.nets_on(r).values() if not _ground(n.name)
+               for c in n.connections if c.ref in pl.crt]
+        tgt = (sum(x for x, _ in pts) / len(pts), sum(y for _, y in pts) / len(pts)) if pts \
+            else (board.width_mm / 2, board.height_mm / 2)
+        if not (pl.try_place(r, TOP, whole, tgt, outside_except="") or pl.try_place(r, TOP, whole, tgt)
+                or pl.try_place(r, BOTTOM, whole, tgt)):
+            rep.unplaced.append(r)
+
+    for name, blk in plan.blocks.items():
+        refs = [r for r, b in member.items() if b == name]
+        inside = [r for r in refs if r in pl.crt and blk.box.grow(plan.grid_mm + 1e-6).contains(pl.crt[r])]
+        area = sum(ctx.keepout[r].area for r in refs)
+        rep.blocks[name] = {
+            "side": blk.side, "area_mm2": round(blk.box.area, 1), "parts": len(refs), "inside": len(inside),
+            "fill": round(area / blk.box.area, 3) if blk.box.area else None,
+            "main_did_not_fit": name in too_small,
+            "strategy": "/".join(str(x) for x in getattr(pl, "_strategy", {}).get(name, ()))}
+
+    rep.pin_distance = pin_distances(design, ctx, pl.placed)
+    layout = Layout(design_name=design.name, board=board, placements=dict(pl.placed), stage="blocks")
+    layout.metrics["blocks"] = rep.summary()
+    layout.provenance["placement"] = "bdgen.layout.blocks: declared floorplan, block-first"
+    return layout, rep
+
+
+def pin_distances(design, ctx: LayoutContext, placements: dict) -> dict:
+    """The acceptance measure, for any layout: {support ref: (owner, owner pin, mm)} -- the shortest
+    straight distance from one of the support part's pads to its owner's pad on the same net (ground
+    left out).  Owners must be resolved (``decouples``) beforehand, e.g. by :func:`assign_owners`."""
+    out = {}
+    for r in design.instances:
+        if _active(r) or r not in placements:
+            continue
+        own = _owner(design, r)
+        if not own or own not in placements:
+            continue
+        best = None
+        p, q = placements[r], placements[own]
+        for n in design.nets_on(r).values():
+            if _ground(n.name):
+                continue
+            theirs = [c for c in n.connections if c.ref == own]
+            for a in (c for c in n.connections if c.ref == r):
+                pa = ctx.pads[r].get(a.pin)
+                if pa is None:
+                    continue
+                ax, ay = geo.transform(pa.x, pa.y, p.x, p.y, p.rotation, p.flipped)
+                for b in theirs:
+                    pb = ctx.pads[own].get(b.pin)
+                    if pb is None:
+                        continue
+                    bx, by = geo.transform(pb.x, pb.y, q.x, q.y, q.rotation, q.flipped)
+                    dd = math.hypot(ax - bx, ay - by)
+                    if best is None or dd < best[2]:
+                        best = (own, b.pin, round(dd, 2))
+        if best:
+            out[r] = best
+    return out
+
+
+_PALETTE = ("#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#ff9da7",
+            "#9c755f", "#bab0ac")
+
+
+def render_svg(layout: Layout, ctx: LayoutContext, plan: BlockPlan, side: str, member: dict = None,
+               scale: float = 8.0) -> str:
+    """One side of a block placement as SVG, for review by eye: the board outline, keep-outs (hatched),
+    blocks (outlined, named), parts (courtyards filled in their block's colour, overflowing parts red,
+    references on the larger ones).  The bottom side is drawn as seen from the top."""
+    W, H = layout.board.width_mm, layout.board.height_mm
+    s = scale
+    colour = {n: _PALETTE[i % len(_PALETTE)] for i, n in enumerate(sorted(plan.blocks))}
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 %.1f %.1f" font-family="sans-serif">'
+           % (W * s + 16, H * s + 16),
+           '<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" '
+           'patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#999" stroke-width="1.5"/>'
+           '</pattern></defs>',
+           '<rect x="0" y="0" width="%.1f" height="%.1f" fill="#fbfbf8" stroke="#333" stroke-width="2"/>'
+           % (W * s, H * s)]
+
+    def rect(b, **kw):
+        attrs = " ".join('%s="%s"' % (k.replace("_", "-"), v) for k, v in kw.items())
+        return '<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" %s/>' % (b.x0 * s, b.y0 * s, b.w * s, b.h * s,
+                                                                             attrs)
+    for x, y, r in plan.holes:
+        out.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="none" stroke="#333"/>' % (x * s, y * s, r * s))
+    for k in plan.keepouts:
+        if k.side in (side, "both"):
+            out.append(rect(k.box, fill="url(#hatch)", fill_opacity="0.6" if k.max_height_mm else "1",
+                            stroke="#999"))
+    for n, b in sorted(plan.blocks.items()):
+        if b.side == side:
+            out.append(rect(b.box, fill=colour[n], fill_opacity="0.08", stroke=colour[n], stroke_width="1.5",
+                            stroke_dasharray="4 2" if b.max_height_mm is not None else "none"))
+            out.append('<text x="%.1f" y="%.1f" font-size="11" fill="%s">%s</text>'
+                       % (b.box.x0 * s + 2, b.box.y0 * s + 11, colour[n], n))
+    for ref, p in sorted(layout.placements.items()):
+        if p.side != side:
+            continue
+        box = ctx.keepout_box(p)
+        blk = (member or {}).get(ref)
+        inside = blk in plan.blocks and plan.blocks[blk].box.grow(plan.grid_mm + 1e-6).contains(box)
+        fill = colour.get(blk, "#888") if (inside or blk is None or p.locked) else "#d62728"
+        out.append(rect(box, fill=fill, fill_opacity="0.55", stroke="#222", stroke_width="0.4"))
+        if box.w * box.h >= 6.0:
+            fs = max(min(box.w, box.h) * s * 0.35, 5)
+            out.append('<text x="%.1f" y="%.1f" font-size="%.1f" text-anchor="middle" fill="#111">%s</text>'
+                       % (box.cx * s, box.cy * s + fs / 3, fs, ref))
+    out.append('<text x="0" y="%.1f" font-size="12" fill="#333">%s side%s</text>'
+               % (H * s + 6, side, " (seen from the top)" if side == BOTTOM else ""))
+    out.append("</svg>")
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------------------- plan from data
+
+_BLOCK_KEYS = ("box_mm", "side", "main", "anchor", "refs", "rotation", "support_block", "max_height_mm", "note")
+
+
+def plan_from_dict(doc: dict) -> BlockPlan:
+    """A plan from data (a YAML section), every key checked:
+
+    .. code-block:: yaml
+
+        blocks:
+          soc: {box_mm: [20, 20, 45, 45], side: top, main: U1, anchor: c, support_block: soc_bottom}
+          soc_bottom: {box_mm: [20, 20, 45, 45], side: bottom}
+        keepouts:
+          - {box_mm: [0, 0, 10, 10], side: both, max_height_mm: 0, note: mounting}
+        holes: [[3.2, 3.2, 3.0]]
+        settings: {clearance_mm: 0.25}
+    """
+    unknown = sorted(set(doc) - {"blocks", "keepouts", "holes", "settings"})
+    if unknown:
+        raise ValueError("block plan: unknown section(s) %s" % ", ".join(unknown))
+    blocks = {}
+    for name, b in (doc.get("blocks") or {}).items():
+        bad = sorted(set(b) - set(_BLOCK_KEYS))
+        if bad:
+            raise ValueError("block %s: unknown key(s) %s" % (name, ", ".join(bad)))
+        x0, y0, x1, y1 = (float(v) for v in b["box_mm"])
+        blocks[name] = Block(name, Box(x0, y0, x1, y1), side=b.get("side", TOP), main=b.get("main", ""),
+                             anchor=b.get("anchor", "c"), refs=tuple(b.get("refs", ())),
+                             rotation=b.get("rotation"), support_block=b.get("support_block", ""),
+                             max_height_mm=b.get("max_height_mm"), note=b.get("note", ""))
+    keepouts = []
+    for k in doc.get("keepouts") or ():
+        x0, y0, x1, y1 = (float(v) for v in k["box_mm"])
+        keepouts.append(Keepout(Box(x0, y0, x1, y1), k.get("side", "both"), float(k.get("max_height_mm", 0.0)),
+                                k.get("note", "")))
+    plan = BlockPlan(blocks, keepouts, holes=[tuple(float(v) for v in h) for h in doc.get("holes") or ()])
+    for k, v in (doc.get("settings") or {}).items():
+        if not hasattr(plan, k) or k in ("blocks", "keepouts", "fixed", "holes"):
+            raise ValueError("block plan: unknown setting %s" % k)
+        setattr(plan, k, float(v))
+    return plan
