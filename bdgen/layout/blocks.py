@@ -93,7 +93,16 @@ class BlockPlan:
     other_side_max_height_mm: float = 2.0  # overflow onto the other side only up to this height
     # BGA fan-out: a dog-bone via half a pitch diagonally outward of each ball (away from the BGA's centre)
     bga_via_radius_mm: float = 0.225
-    bga_via_clearance_mm: float = 0.10
+    bga_via_clearance_mm: float = 0.10     # via copper to another net's copper
+    bga_via_drill_mm: float = 0.20
+    bga_hole_clearance_mm: float = 0.25    # via hole to another net's copper (often the larger limit)
+
+    @property
+    def bga_keep_mm(self) -> float:
+        """How close another net's pad may come to a fan-out via site: the larger of the copper and the
+        hole limit, plus a hair so a pad exactly at the limit is not taken as clear."""
+        return max(self.bga_via_radius_mm + self.bga_via_clearance_mm,
+                   self.bga_via_drill_mm / 2 + self.bga_hole_clearance_mm) + 0.01
     bga_field_step_mm: float = 0.2     # search step for parts placed in a ball field off the via grid
 
     def validate(self, design) -> list:
@@ -387,8 +396,17 @@ class _Placer:
         b = self.local(ref, side, rot)
         crt = Box(ox + b.x0, oy + b.y0, ox + b.x1, oy + b.y1)
         self.grid.mark(side, crt)
+        other = BOTTOM if side == TOP else TOP
         if not self.ctx.geom[ref].smd_only:              # through-hole: both sides
-            self.grid.mark(BOTTOM if side == TOP else TOP, crt)
+            self.grid.mark(other, crt)
+        else:
+            # every hole goes through the board: the plastic pegs of a surface-mount connector, the hole of
+            # a standoff (non-plated, so smd_only above says nothing about them) close the other side too
+            for pd in self.ctx.geom[ref].pads:
+                if pd.through:
+                    cx, cy = geo.transform(pd.x, pd.y, ox, oy, rot, side == BOTTOM)
+                    r = max(pd.drill, min(pd.w, pd.h)) / 2 + self.plan.clearance_mm
+                    self.grid.mark(other, Box(cx - r, cy - r, cx + r, cy + r))
         self.placed[ref] = Placement(ref, ox, oy, float(rot), side, locked=locked, note=note)
         self.crt[ref] = crt
 
@@ -500,7 +518,7 @@ class _Placer:
         cells = {}
         for (x, y), n in sites.items():
             cells.setdefault((math.floor(x), math.floor(y)), []).append((x, y, n))
-        keep = plan.bga_via_radius_mm + plan.bga_via_clearance_mm
+        keep = plan.bga_keep_mm
 
         def pads_clear(pads, nets):
             for num, (_cx, _cy, b) in pads.items():
@@ -852,7 +870,7 @@ def bga_site_conflicts(design, ctx: LayoutContext, plan: BlockPlan, placements: 
     ball from escaping. A measure for any layout."""
     pl = _Placer(design, ctx, plan, Board(1.0, 1.0))
     pl.placed = dict(placements)
-    keep = plan.bga_via_radius_mm + plan.bga_via_clearance_mm
+    keep = plan.bga_keep_mm
     out = {}
     bgas = {g for b in plan.blocks.values() for g in b.under_bga if g in placements}
     for g in sorted(bgas):

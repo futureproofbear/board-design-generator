@@ -6,9 +6,19 @@
   10 mm from their pin 182 against 239; 15 s, no pcbnew. *measured, 2026-10*
 - **Decoupling under a BGA on the via grid** (`Block.under_bga`). On the same private design the
   framework placed the bottom decoupling of the SoC and three DRAMs with no pad near another net's
-  fan-out via site, against 43 blocking parts in the design's own placement; 45 two-pad parts sit with a
-  pad on a via site of their own net. Keeping the sites free costs room: four capacitors no longer fit
-  their blocks, which says the blocks are too small, not that the rule is wrong. *measured, 2026-10*
+  fan-out via site, as the design's own placer does; 45 two-pad parts sit with a pad on a via site of
+  their own net. Keeping the sites free costs room: four capacitors did not fit blocks drawn to the BGA
+  outlines; 1.5 to 2 mm more per block fixed it. *measured, 2026-10*
+- **Keep pads off a via site by the larger of the copper and the hole limit.** Via copper radius plus
+  copper clearance (0.225 + 0.10 mm) is not the binding one with a 0.25 mm hole clearance: drill/2 +
+  0.25 = 0.35 mm is. With the copper limit only, two capacitors sat exactly 0.35 mm from a via site and
+  the fan-out could not place the via; with both limits every ball of the SoC and three DRAMs got its
+  dog-bone (651 of 651, against 638 with the design's own placement). *measured, 2026-10*
+- **Bottom-side rotation differs between KiCad's file and bdgen.** KiCad flips a footprint left-right
+  and keeps its orientation; bdgen mirrors y and negates the angle. Same pads at 0 and 180 degrees, swapped
+  at 90 and 270. Convert at every boundary (CSV, another placer's output): bdgen = -KiCad on the bottom.
+  Reading a KiCad placement without it made a correct placement look like it blocked 43 via sites.
+  *measured with real footprints at every angle, 2026-10*
 - **Assign a shared-rail capacitor to a part in its own block.** Balancing rail capacitors over every
   part on the rail sends a capacitor the floorplan put at the regulator to a load across the board, and
   the target and the measure follow it. Restricting the choice to the block's parts (a support block
