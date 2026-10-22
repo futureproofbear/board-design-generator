@@ -80,9 +80,21 @@ parts library ─► circuit (Python) ─► checks ─► schematic, netlist, B
    acceptance measures (decoupling loop, oscillator to consumer, regulator to load, port nets, matched
    skew). The optimiser in `bdgen/layout` is an option for refining inside blocks, not the default:
    see `RETROSPECTIVE.md` for why global metrics alone gave electrically wrong placements.
-5. **Routing.** Scripted fan-out and escape, a planned and scripted route for critical buses (DDR),
-   Freerouting run locally for the rest, hand routing in KiCad where needed, then the checks again.
-   Boards are never sent to cloud routing services.
+5. **Routing**, after the scripted fan-out and escape, in three steps. Boards are never sent to cloud
+   routing services.
+   1. **Pre-route the critical nets and lock them.** `bdgen.layout.critical.classify()` lists them with a
+      reason each: memory buses, differential pairs, clocks (oscillator and crystal nets, clock pins),
+      analog and sense traces (Kelvin pairs, regulator feedback, references), and the power rails that
+      are not planes (including the current path through shunts). Route these by hand in KiCad, or by
+      their own script under their rules (DDR: plan the bus, then route, `knowledge/ddr4_routing.md`),
+      and **lock** them. Locked copper is the hand-over: it marks a net as done by a person.
+   2. **Autoroute the rest with Freerouting**, locally, in batches: GPIO, buses, general passive
+      connections. A net in the step-1 list or with any locked copper is never given to the autorouter,
+      not even to reroute around a stuck net.
+   3. **Clean up.** `tools/route_cleanup.py` does the mechanical part on unlocked copper (merges collinear
+      pieces, removes dangling stubs and single-layer vias, every change checked against connectivity)
+      and lists what needs judgement with coordinates: acute and right angles, short jogs, nets with too
+      many vias. The person then spends 15 to 30 minutes on that list and the board's look, then DRC.
 
 ## Learnings and skills
 

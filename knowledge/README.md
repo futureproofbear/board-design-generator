@@ -13,6 +13,7 @@ When a learning changes how a task should be done, update the skill for that tas
 |---|---|
 | [ddr4_routing.md](ddr4_routing.md) | DDR4 fly-by placement and routing, scripted and by hand |
 | [bga_escape.md](bga_escape.md) | BGA fan-out, escape channels, via sites |
+| [routing_flow.md](routing_flow.md) | critical nets by hand, autorouter for the rest, cleanup |
 | [placement.md](placement.md) | block-first placement, decoupling under BGAs, floorplan iteration |
 | [schematic_generation.md](schematic_generation.md) | generating KiCad schematics from code |
 | [kicad_python.md](kicad_python.md) | pcbnew / kicad-cli scripting pitfalls |

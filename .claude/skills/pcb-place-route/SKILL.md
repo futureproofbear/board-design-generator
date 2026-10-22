@@ -24,6 +24,15 @@ For a new board, start here, not with the optimiser below:
 Not yet in it (TODO.md): decoupling on the BGA via grid under a BGA (keep the dog-bone via sites free),
 overflow targets for test points on rails.
 
+## Routing: three steps (FRAMEWORK.md step 5)
+
+1. `bdgen.layout.critical.classify(design, plane_nets, extra, exclude)` -> the nets to route by hand,
+   each with its reason; `report_md()` for the person. Route them (by hand, or DDR by its own script) and
+   lock them in KiCad.
+2. Freerouting, locally, in batches, on the rest only: never a step-1 net, never a net with locked copper.
+3. `tools/route_cleanup.py BOARD.kicad_pcb` (KiCad's Python): mechanical cleanup on unlocked copper,
+   connectivity checked; then hand the person its review list (angles, jogs, via-heavy nets).
+
 ## The optimiser pipeline (optional: refining inside blocks, research)
 
 `bdgen/layout/` decides **where things go**. `bdgen/backends/kicad_pcb.py` writes

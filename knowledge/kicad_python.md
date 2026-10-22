@@ -18,3 +18,12 @@
   save, back it up, and ask them to File > Revert afterwards.
 - **Coordinates**: write endpoints exactly as read from the pads or vias; rounding breaks connectivity
   silently (the track looks connected but is not).
+- **Never identify a board item by its Python wrapper.** Every `GetTracks()` returns new wrappers for the
+  same items, so `id()` or `is` between two listings never matches, and `==` matches different items of
+  the same geometry. Key items by `item.m_Uuid.AsString()`. Getting this wrong made a cleanup tool see
+  every track as touching itself (no stub ever removed) and detach the same vias in every round.
+  *measured, KiCad 10, 2026-10*
+- **To try removing an item, clear its net instead of `Remove()`** (`SetNetCode(0)`: connectivity stops
+  counting it; restore the net code to undo). Delete for real only at the end, through fresh wrappers
+  found by UUID, then save, reload, refill the zones and save again: the stored zone fill keeps the
+  clearance holes of deleted vias, and a track ending there reads as dangling. *measured, same*
