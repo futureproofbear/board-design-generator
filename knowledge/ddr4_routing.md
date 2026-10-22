@@ -27,6 +27,22 @@
 - **DQ bit swap within a byte lane** (bit 0 straight) shortens and uncrosses the lane; vendors allow it for
   most controllers; confirm with the controller vendor and record it in the schematic. *reference + measured*
 
+## Order of work, as measured on a second board
+
+- **Couple the DQS and CK pairs right after the fan-out, before any other escape or routing.** Routed after
+  the byte lanes, or even after the generic BGA escape stubs, a pair finds its way out of the controller
+  taken ("no escape", "no centre line"); routed on the fan-out board alone, all five DQS pairs and the clock
+  coupled on their lane layers with P/N within 0.15 mm (the clock 0.35 mm at the second DRAM). The price:
+  the single-ended bits around them spread over more layers. *measured, a private design, 2026-10*
+- **Tell the router about the reference plane split.** A grid router that does not know where the power
+  islands under its layer end will cross the split freely; close a band (0.3 mm each side) along every
+  boundary between two different plane nets to tracks on the layer next to it, and leave vias free. With
+  it: 0 crossings and no loss of completion. A checker that samples the plane fill must ignore points with
+  no copper (via clearance holes), or every track between BGA vias reads as crossing. *measured, same*
+- **A projection-based bus planner assumes a straight bus.** Where the bus turns a corner (a DRAM beside
+  the controller, the others below it), the order across the bus is not the same at both ends and the
+  plan routes worse than a plain maze router. *measured, same: 69 against 84 of 92 nets*
+
 ## Order of work
 
 1. DRAM-to-DRAM hops first (they are short and fixed by the ball rows), then controller-to-first-DRAM,
