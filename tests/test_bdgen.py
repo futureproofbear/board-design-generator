@@ -20,7 +20,7 @@ for _p in (ROOT, os.path.join(ROOT, "examples", "alpha15")):
 from bdgen import sexpr                                       # noqa: E402
 from bdgen.builder import BoardBuilder                        # noqa: E402
 from bdgen.library import standard_library                    # noqa: E402
-from bdgen.model import BankKind, Design, IOStandard, Severity  # noqa: E402
+from bdgen.model import BankKind, Design, IOStandard, PinType, Severity  # noqa: E402
 from bdgen.port import bind                                   # noqa: E402
 from bdgen.rules import standard_ruleset                      # noqa: E402
 
@@ -228,6 +228,96 @@ def test_over_budget_rail_rejected():
     b.load("V3", "U1", 250)
     rep = standard_ruleset().run(b.build())
     assert any(v.rule == "power.budget" for v in rep.errors)
+
+
+def _signal_and_power(part):
+    sig = next(p for p in part.pins if p.type not in (PinType.POWER_IN, PinType.NC, PinType.PASSIVE))
+    pwr = next(p for p in part.pins if p.type is PinType.POWER_IN)
+    return sig, pwr
+
+
+def test_declared_no_connect_silences_unconnected_signal():
+    lib = standard_library()
+    b = BoardBuilder("t", lib)
+    u = b.place("tmp116", ref="U1")
+    sig, _ = _signal_and_power(u.part)
+    before = standard_ruleset().run(b.build())
+    assert any(v.rule == "erc.unconnected_signal" and "U1" in v.refs for v in before.violations)
+    others = [p.name for p in u.part.pins if p.type not in (PinType.POWER_IN, PinType.NC, PinType.PASSIVE)]
+    assert b.no_connect("U1", *others, reason="unused in this test") >= 1
+    rep = standard_ruleset().run(b.build())
+    assert not [v for v in rep.violations if v.rule == "erc.unconnected_signal" and "U1" in v.refs]
+    assert not [v for v in rep.violations if v.rule == "erc.no_connect_declaration"]
+    assert sig.number not in {p.number for p in b.design.unconnected_pins("U1")}
+
+
+def test_no_connect_on_a_connected_pin_is_rejected():
+    lib = standard_library()
+    b = BoardBuilder("t", lib)
+    u = b.place("tmp116", ref="U1")
+    sig, _ = _signal_and_power(u.part)
+    b.wire("SIG", ("U1", sig.number))
+    u.no_connect[sig.number] = "said open by mistake"
+    rep = standard_ruleset().run(b.build())
+    assert any(v.rule == "erc.no_connect_declaration" for v in rep.errors)
+
+
+def test_no_connect_needs_a_reason_and_a_real_pin():
+    lib = standard_library()
+    b = BoardBuilder("t", lib)
+    u = b.place("tmp116", ref="U1")
+    with pytest.raises(ValueError):
+        b.no_connect("U1", u.part.pins[0].number, reason=" ")
+    with pytest.raises(KeyError):
+        b.no_connect("U1", "NO_SUCH_PIN", reason="x")
+    u.no_connect["NO_SUCH_PIN"] = "typo"
+    rep = standard_ruleset().run(b.build())
+    assert any(v.rule == "erc.no_connect_declaration" and "NO_SUCH_PIN" in v.message for v in rep.errors)
+
+
+def test_power_pin_declared_open_is_shown_not_failed():
+    lib = standard_library()
+    b = BoardBuilder("t", lib)
+    u = b.place("tmp116", ref="U1")
+    _, pwr = _signal_and_power(u.part)
+    b.no_connect("U1", pwr.number, reason="supplied another way in this test")
+    rep = standard_ruleset().run(b.build())
+    assert not [v for v in rep.errors if v.rule == "erc.unconnected_power" and pwr.number in v.pins]
+    assert any(v.rule == "erc.unconnected_power" and "declared open" in v.message for v in rep.infos)
+
+
+def test_capacitance_values_with_ratings_parse():
+    from bdgen.rules.decoupling import capacitance_uf
+    assert capacitance_uf("10 µF 25 V X7R") == 10.0
+    assert capacitance_uf("4.7uF") == 4.7
+    assert abs(capacitance_uf("100nF 50V") - 0.1) < 1e-12
+    assert abs(capacitance_uf("22 pF C0G") - 22e-6) < 1e-15
+    assert capacitance_uf("2,2 μF") == 2.2
+    assert capacitance_uf("10k") is None
+    assert capacitance_uf("DNP") is None
+
+
+def test_stock_kicad_capacitor_counts_as_bulk():
+    """A design built from KiCad's Device:C symbol, not the bdgen library's C,
+    must still have its bulk capacitance seen."""
+    from bdgen.model import Instance, Part, Pin, Rail
+    from bdgen.rules.decoupling import is_capacitor
+    cap = Part(key="Device:C", mpn="C", pins=[Pin("1", "~", PinType.PASSIVE), Pin("2", "~", PinType.PASSIVE)],
+               attributes={"kicad_lib": "Device", "kicad_symbol": "C"})
+    res = Part(key="Device:R", mpn="R", pins=[Pin("1", "~", PinType.PASSIVE), Pin("2", "~", PinType.PASSIVE)],
+               attributes={"kicad_lib": "Device", "kicad_symbol": "R"})
+    d = Design("t")
+    d.add_rail(Rail("V1", 1.0, source_ref="", kind="dcdc"))
+    d.add_instance(Instance("C1", cap, value="22 µF 6.3 V X5R"))
+    d.add_instance(Instance("R1", res, value="10 µ"))       # not a capacitor, whatever its value says
+    d.connect("V1", ("C1", "1"), ("R1", "1"))
+    d.connect("GND", ("C1", "2"), ("R1", "2"))
+    assert is_capacitor(d.instances["C1"]) and not is_capacitor(d.instances["R1"])
+    rep = standard_ruleset().run(d)
+    assert not [v for v in rep.violations if v.rule == "power.bulk_capacitance"]
+    d.instances["C1"].value = "1 µF 6.3 V X5R"
+    rep = standard_ruleset().run(d)
+    assert any(v.rule == "power.bulk_capacitance" for v in rep.violations)
 
 
 def test_connect_rejects_a_pin_that_does_not_exist():

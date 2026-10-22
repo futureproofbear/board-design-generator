@@ -231,6 +231,22 @@ class BoardBuilder:
             self.design.connect(net, (ref, p.number))
         return len(pins)
 
+    def no_connect(self, ref: str, *pins: str, reason: str) -> int:
+        """Declare pins of a placement deliberately open, by number or name
+        (every pin with that name).  Returns the number of pins declared."""
+        if not reason.strip():
+            raise ValueError("%s: a no-connect needs a reason" % ref)
+        inst = self.design.instances[ref]
+        n = 0
+        for p in pins:
+            hits = inst.part.pins_named(p)
+            if not hits:
+                raise KeyError("%s (%s) has no pin %r" % (ref, inst.part.key, p))
+            for pin in hits:
+                inst.no_connect[pin.number] = reason
+                n += 1
+        return n
+
     # -- connectivity -----------------------------------------------------
     def wire(self, net: str, *endpoints, **kw):
         """wire("SPI_SCK", ("U1","A4"), ("U7","3"))"""

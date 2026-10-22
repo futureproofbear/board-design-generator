@@ -14,3 +14,15 @@
 - **Reference designators belong to the design model**, not to the placement. Taking them from a placed
   board ties the schematic to the placement order and makes the flow circular. *observed, a private design*
 - **Keep a per-sheet build** (one sheet alone) for fast iteration on a sheet.
+- **Bring an existing design into the framework through a bridge, not a rewrite.** Record what the
+  design's own generator places (symbols, references, values, footprints, nets, sheets) into the
+  framework model, and prove it by comparing netlists as sets of pins per net, with names compared
+  separately (KiCad prefixes sheet-local nets with the sheet path). Equal netlists first, then run the
+  rules. *measured, a private design, 2026-10: 808 parts, 519 nets equal on the first run*
+- **A second design flushes out the framework's assumptions.** The first rule run on a design built
+  from stock KiCad symbols found framework bugs, not board defects: capacitors recognised only by the
+  framework's own library key, values with ratings ("10 µF 25 V X7R") not parsed, no way to declare a
+  deliberate no-connect per placement, one bulk threshold for every kind of rail. Expect it, and fix
+  the framework before reading the findings as design errors. *measured, same*
+- **Pass deliberate no-connects across with their reason.** Without them, every spare FPGA ball and
+  unused channel shows up as an error and the real ones drown.

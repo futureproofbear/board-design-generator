@@ -267,6 +267,22 @@ complete on this board.
 - [ ] `layout.diff_pair_skew`, `layout.return_path`, `layout.unrouted`.
 - [ ] **`layout.trace_ampacity` is noisy.** 11 errors because power rails will
       be pours, not tracks. It must skip plane-served nets.
+- [ ] **`power.bulk_capacitance` is one threshold for every rail** (4.7 uF). On
+      a second design (2026-10) 10 of 26 rails failed it, nearly all correctly
+      sized: LDO outputs (the LDO data sheet sets the minimum, often 0.47-1 uF),
+      a VDDQ/2 reference, RC-filtered regulator signal inputs. Take the minimum
+      from the source part (`Part.attributes`, cited) and by rail kind (ldo,
+      reference, filtered input, load switch), 4.7 uF only as the fallback for
+      switching regulator outputs.
+- [ ] **Rail sources through series parts.** A rail fed through a current-sense
+      shunt, an RC filter, a ferrite or a 0 ohm link has no power output pin on
+      its own net, so `power.rail_source` cannot find its regulator. A design
+      bridge solved it by walking through two-pin parts of 10 ohm or less, and
+      inductors and ferrites; move that walk into the framework.
+- [ ] **Output-pin types in imported symbols.** Regulator outputs typed
+      `output` or `passive` instead of `power_out` (common in generated and
+      vendor symbols) hide the power tree; the walk above uses pin names
+      (VOUT, SW, LX) as the fallback.
 
 ## Reachability
 

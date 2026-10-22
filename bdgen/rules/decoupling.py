@@ -1,8 +1,36 @@
 """Decoupling and bulk capacitance rules."""
 from __future__ import annotations
 
+import re
+
 from bdgen.model import Severity
 from bdgen.rules import Rule
+
+#: KiCad symbols that are capacitors (Device library), for designs built from
+#: stock symbols rather than the bdgen library's generic "C"
+_CAP_SYMBOLS = {"C", "C_Small", "C_Polarized", "C_Polarized_Small", "CP",
+                "CP_Small", "C_Feedthrough"}
+
+
+def is_capacitor(inst) -> bool:
+    """A capacitor placement, whichever library the part came from."""
+    part = inst.part
+    if part.key == "C" or part.attributes.get("passive_class") == "C":
+        return True
+    return (part.attributes.get("kicad_lib") == "Device"
+            and part.attributes.get("kicad_symbol") in _CAP_SYMBOLS)
+
+
+def capacitance_uf(value: str):
+    """Capacitance in uF from a value such as "10uF", "4.7 µF 16 V X7R",
+    "100n", "220 nF"; None when there is no capacitance in it.  The first
+    number-with-unit wins, so a voltage or tolerance after it is ignored."""
+    m = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*([pnuµμm])\s*f?\b",
+                  value.replace(",", "."), re.IGNORECASE)
+    if not m:
+        return None
+    unit = m.group(2).lower().replace("μ", "u").replace("µ", "u")
+    return float(m.group(1)) * {"p": 1e-6, "n": 1e-3, "u": 1.0, "m": 1e3}[unit]
 
 #: Minimum high-frequency decoupling caps per power pin, by rail role.
 #: Microchip UG0726 asks for roughly one 100 nF per VDD pin group plus bulk;
@@ -38,7 +66,7 @@ class DecouplingCoverage(Rule):
         # Map each rail net to the capacitors sitting on it.
         caps_on: dict = {}
         for ref, inst in design.instances.items():
-            if inst.part.key != "C":
+            if not is_capacitor(inst):
                 continue
             nets = design.nets_on(ref)
             for name in nets:
@@ -88,14 +116,11 @@ class BulkCapacitance(Rule):
             bulk = 0
             for c in net.connections:
                 inst = design.instances.get(c.ref)
-                if inst is None or inst.part.key != "C":
+                if inst is None or not is_capacitor(inst):
                     continue
-                v = inst.value.lower()
-                if "uf" in v or "µf" in v:
-                    try:
-                        bulk += float(v.replace("uf", "").replace("µf", "").strip())
-                    except ValueError:
-                        bulk += 1
+                uf = capacitance_uf(inst.value)
+                if uf is not None and uf >= 1.0:
+                    bulk += uf
             if bulk < 4.7:
                 yield self.warn(
                     "rail %s has %.1f uF of bulk capacitance; want >= 4.7 uF"
@@ -189,7 +214,7 @@ class DecapDistance(Rule):
 
         for cap_ref, owner in _pipeline.ownership_pairs(design):
             inst = design.instances.get(cap_ref)
-            if inst is None or inst.part.key != "C":
+            if inst is None or not is_capacitor(inst):
                 continue        # decoupling ownership only; SET/ILIM-style
                                  # resistors share the same attribute
             d = _pad_distance(design, lctx, layout, cap_ref, owner)

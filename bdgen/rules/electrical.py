@@ -18,7 +18,18 @@ class UnconnectedPowerPins(Rule):
         for ref, inst in design.instances.items():
             used = design.used_pins(ref)
             missing = [p for p in inst.part.pins
-                       if p.type is PinType.POWER_IN and p.number not in used]
+                       if p.type is PinType.POWER_IN and p.number not in used
+                       and p.number not in inst.no_connect]
+            declared = [p for p in inst.part.pins
+                        if p.type is PinType.POWER_IN and p.number in inst.no_connect]
+            if declared:
+                # A supply pin left open on purpose is unusual enough to show.
+                yield self.info(
+                    "%s: %d power pin(s) declared open: %s" % (
+                        ref, len(declared), "; ".join(sorted(
+                            {"%s (%s)" % (p.name, inst.no_connect[p.number])
+                             for p in declared}))),
+                    refs=(ref,), pins=tuple(p.number for p in declared[:8]))
             if not missing:
                 continue
             # Report per supply group rather than per ball: a 484-ball FPGA
@@ -42,7 +53,7 @@ class UnconnectedSignalPins(Rule):
 
     def check(self, design, ctx):
         for ref, inst in design.instances.items():
-            used = design.used_pins(ref)
+            used = design.accounted_pins(ref)
             missing = [p for p in inst.part.pins
                        if p.type not in (PinType.POWER_IN, PinType.NC,
                                          PinType.PASSIVE)
@@ -244,7 +255,34 @@ class PinOnOneNet(Rule):
                 data={"pin": pin, "nets": sorted(names)})
 
 
+class NoConnectDeclarations(Rule):
+    id = "erc.no_connect_declaration"
+    description = ("A pin declared open exists on the part, has a reason, and "
+                   "is not also on a net")
+
+    def check(self, design, ctx):
+        for ref, inst in sorted(design.instances.items()):
+            if not inst.no_connect:
+                continue
+            used = design.used_pins(ref)
+            for pin, reason in sorted(inst.no_connect.items()):
+                if not inst.part.has_pin(pin):
+                    yield self.err(
+                        "%s: pin %r declared open is not a pin of %s"
+                        % (ref, pin, inst.part.key), refs=(ref,), pins=(pin,))
+                elif pin in used:
+                    yield self.err(
+                        "%s pin %s is declared open and is also on net %s"
+                        % (ref, pin, design.net_of(ref, pin).name),
+                        refs=(ref,), pins=(pin,),
+                        fix={"action": "remove_no_connect", "ref": ref, "pin": pin})
+                elif not str(reason).strip():
+                    yield self.warn(
+                        "%s pin %s is declared open without a reason" % (ref, pin),
+                        refs=(ref,), pins=(pin,))
+
+
 def rules():
     return [UnconnectedPowerPins(), UnconnectedSignalPins(), NetDrive(),
             DanglingNets(), PowerPinOnSignalNet(), DuplicateRefdes(),
-            PinOnOneNet()]
+            PinOnOneNet(), NoConnectDeclarations()]

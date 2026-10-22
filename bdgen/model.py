@@ -229,6 +229,11 @@ class Instance:
     #: discipline ``pin_source`` applies to pin data.  Never silently blank
     #: once a resolver has looked at the instance.
     mpn_source: str = ""
+    #: pins deliberately left open on this placement: pin number -> reason.
+    #: A pin that is NC on the part itself needs no entry; this is for a pin
+    #: that could be used and is not (a spare I/O, an unused channel).  The
+    #: reason is required so that "open on purpose" can be told from "forgot".
+    no_connect: dict = field(default_factory=dict)
 
     @property
     def display_value(self) -> str:
@@ -377,11 +382,15 @@ class Design:
         return {c.pin for n in self.nets.values() for c in n.connections
                 if c.ref == ref}
 
+    def accounted_pins(self, ref: str) -> set:
+        """Pins on a net plus pins declared open (``Instance.no_connect``)."""
+        return self.used_pins(ref) | set(self.instances[ref].no_connect)
+
     def unconnected_pins(self, ref: str) -> list:
         inst = self.instances[ref]
-        used = self.used_pins(ref)
+        done = self.accounted_pins(ref)
         return [p for p in inst.part.pins
-                if p.number not in used and p.type is not PinType.NC]
+                if p.number not in done and p.type is not PinType.NC]
 
     def instances_of(self, part_key: str) -> list:
         return [i for i in self.instances.values() if i.part.key == part_key]
@@ -404,6 +413,7 @@ class Design:
                     "footprint": i.footprint or i.part.footprint,
                     "bank_voltages": i.bank_voltages,
                     "dnp": i.dnp,
+                    **({"no_connect": i.no_connect} if i.no_connect else {}),
                 }
                 for i in sorted(self.instances.values(),
                                 key=lambda x: natural_key(x.ref))
