@@ -66,6 +66,7 @@ class Block:
     rotation: float = None            # the main part's rotation; None tries 0 and 90
     support_block: str = ""           # where this block's small support parts go (a block on the other side)
     max_height_mm: float = None       # a low-profile block (under a card, a shield)
+    under_bga: tuple = ()             # BGAs on the other side whose fan-out via sites this block keeps free
     note: str = ""
 
 
@@ -90,6 +91,10 @@ class BlockPlan:
     support_max_area_mm2: float = 2.5  # support parts this small may go to a support block (0402, 0603)
     support_max_height_mm: float = 1.2
     other_side_max_height_mm: float = 2.0  # overflow onto the other side only up to this height
+    # BGA fan-out: a dog-bone via half a pitch diagonally outward of each ball (away from the BGA's centre)
+    bga_via_radius_mm: float = 0.225
+    bga_via_clearance_mm: float = 0.10
+    bga_field_step_mm: float = 0.2     # search step for parts placed in a ball field off the via grid
 
     def validate(self, design) -> list:
         """Problems with the plan itself, as messages (empty when it is usable)."""
@@ -106,6 +111,9 @@ class BlockPlan:
                     out.append("block %s: %s is not in the design" % (b.name, r))
             if b.support_block and b.support_block not in self.blocks:
                 out.append("block %s: support block %s is not declared" % (b.name, b.support_block))
+            for r in b.under_bga:
+                if r not in design.instances:
+                    out.append("block %s: BGA %s is not in the design" % (b.name, r))
         seen = {}
         for b in self.blocks.values():
             for r in ((b.main,) if b.main else ()) + tuple(b.refs):
@@ -291,6 +299,12 @@ class _Grid:
         i0, j0, i1, j1 = self.cells(b)
         self.occ[side][j0:j1, i0:i1] = 1
 
+    def box_free(self, side: str, b: Box) -> bool:
+        i0, j0, i1, j1 = self.cells(b)
+        if i0 >= i1 or j0 >= j1 or b.x0 < 0 or b.y0 < 0 or i1 >= self.nx or j1 >= self.ny:
+            return False
+        return not self.occ[side][j0:j1, i0:i1].any()
+
     def keepout_mask(self, side: str, height: float, outside_blocks_except: str = None):
         """Cells closed to a part of this height: keep-outs it is too tall for, low-profile blocks it is
         too tall for, and (outside_blocks_except) every block but one."""
@@ -433,6 +447,147 @@ class _Placer:
         self.pin_use[(owner, num)] = self.pin_use.get((owner, num), 0) + 1
         return xy
 
+    # ------------------------------------------------------------------ decoupling on a BGA's via grid
+    def pin_nets(self, ref) -> dict:
+        return {c.pin: n.name for n in self.d.nets_on(ref).values() for c in n.connections if c.ref == ref}
+
+    def pad_boxes(self, ref, side, rot, ox, oy) -> dict:
+        """pad number -> (centre x, centre y, Box) on the board for a placement at (ox, oy)"""
+        out = {}
+        for num, pd in self.ctx.pads[ref].items():
+            cx, cy = geo.transform(pd.x, pd.y, ox, oy, rot, side == BOTTOM)
+            w, h = pd.w, pd.h
+            if round(((rot + (pd.rotation or 0.0)) % 180.0) / 90.0) % 2:
+                w, h = h, w
+            out[num] = (cx, cy, Box(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2))
+        return out
+
+    def bga_sites(self, bga) -> tuple:
+        """({(x, y): net} fan-out via sites of a placed BGA, its ball field Box, its pitch): one site half a
+        pitch diagonally outward of each ball on a net (away from the footprint origin, the BGA's centre)."""
+        p = self.placed[bga]
+        nets = self.pin_nets(bga)
+        pts = {num: geo.transform(pd.x, pd.y, p.x, p.y, p.rotation, p.flipped)
+               for num, pd in self.ctx.pads[bga].items()}
+        xs = sorted({round(x, 3) for x, _ in pts.values()})
+        steps = [b - a for a, b in zip(xs, xs[1:]) if b - a > 0.05]
+        pitch = min(steps) if steps else 0.8
+        sites = {}
+        for num, (x, y) in pts.items():
+            n = nets.get(num)
+            if not n:
+                continue
+            sx, sy = (1 if x >= p.x else -1), (1 if y >= p.y else -1)
+            sites[(round(x + sx * pitch / 2, 3), round(y + sy * pitch / 2, 3))] = n
+        ys = [y for _, y in pts.values()]
+        field = Box(min(xs) - pitch, min(ys) - pitch, max(xs) + pitch, max(ys) + pitch)
+        return sites, field, pitch
+
+    def via_grid(self, blk: Block, rest: list, targets: dict) -> list:
+        """Places the parts of a block under BGAs so they leave every fan-out via site of another net free:
+        two-pad parts on the via grid first (one pad on a site of its net, the other over the neighbouring
+        site of its other net), then any part anywhere in a ball field clear of other nets' sites. Marks
+        the ball fields as taken for the rest. Returns the parts left for normal packing."""
+        bgas = [r for r in blk.under_bga if r in self.placed]
+        if not bgas:
+            return rest
+        side, plan = blk.side, self.plan
+        sites, fields, pitch = {}, [], 0.8
+        for g in bgas:
+            s, f, pitch = self.bga_sites(g)
+            sites.update(s)
+            fields.append(f)
+        cells = {}
+        for (x, y), n in sites.items():
+            cells.setdefault((math.floor(x), math.floor(y)), []).append((x, y, n))
+        keep = plan.bga_via_radius_mm + plan.bga_via_clearance_mm
+
+        def pads_clear(pads, nets):
+            for num, (_cx, _cy, b) in pads.items():
+                for i in range(math.floor(b.x0) - 1, math.floor(b.x1) + 2):
+                    for j in range(math.floor(b.y0) - 1, math.floor(b.y1) + 2):
+                        for x, y, n in cells.get((i, j), ()):
+                            if n == nets.get(num):
+                                continue
+                            dx, dy = max(b.x0 - x, 0.0, x - b.x1), max(b.y0 - y, 0.0, y - b.y1)
+                            if math.hypot(dx, dy) < keep:
+                                return False
+            return True
+
+        inside = blk.box.grow(plan.grid_mm + 1e-6)     # the block outline is the person's intent
+
+        def fits(r, rot, ox, oy):
+            lb = self.local(r, side, rot)
+            crt = Box(ox + lb.x0, oy + lb.y0, ox + lb.x1, oy + lb.y1)
+            return inside.contains(crt) and self.grid.box_free(side, crt)
+
+        left = []
+        for r in rest:                                  # pass 1: two-pad parts on the via grid
+            nets = self.pin_nets(r)
+            pads0 = self.ctx.pads[r]
+            if len(pads0) != 2 or len(nets) != 2 or not any(fields_box.contains(Box(*targets[r], *targets[r]))
+                                                           for fields_box in fields):
+                left.append(r)
+                continue
+            pa, pb = sorted(pads0)
+            tx, ty = targets[r]
+            cands = []
+            for (sx, sy), sn in sites.items():
+                for a, b in ((pa, pb), (pb, pa)):
+                    if nets.get(a) != sn:
+                        continue
+                    for ux, uy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        if sites.get((round(sx + ux * pitch, 3), round(sy + uy * pitch, 3))) == nets.get(b):
+                            cands.append((math.hypot(sx - tx, sy - ty), sx, sy, a, b, ux, uy))
+            cands.sort()
+            done = False
+            for _d, sx, sy, a, b, ux, uy in cands[:200]:
+                for rot in (0.0, 90.0, 180.0, 270.0):
+                    pd = self.pad_boxes(r, side, rot, 0.0, 0.0)
+                    (ax, ay, _), (bx, by, _) = pd[a], pd[b]
+                    vx, vy = bx - ax, by - ay
+                    if abs(vx * uy - vy * ux) > 1e-6 or vx * ux + vy * uy <= 0:
+                        continue
+                    ox, oy = sx - ax, sy - ay
+                    if fits(r, rot, ox, oy) and pads_clear(self.pad_boxes(r, side, rot, ox, oy), nets):
+                        self.commit(r, side, rot, ox, oy, note="via grid")
+                        done = True
+                        break
+                if done:
+                    break
+            if not done:
+                left.append(r)
+        rest2 = []
+        step = plan.bga_field_step_mm
+        for r in sorted(left, key=lambda r: -self.ctx.keepout[r].area):   # pass 2: anywhere in a field
+            nets = self.pin_nets(r)
+            tx, ty = targets[r]
+            if not any(f.grow(2.0).contains(Box(tx, ty, tx, ty)) for f in fields):
+                rest2.append(r)
+                continue
+            cands = []
+            for f in fields:
+                nx, ny = int(f.w / step) + 1, int(f.h / step) + 1
+                for i in range(nx):
+                    for j in range(ny):
+                        x, y = f.x0 + step * i, f.y0 + step * j
+                        cands.append((math.hypot(x - tx, y - ty), x, y))
+            cands.sort()
+            done = False
+            for _d, x, y in cands:
+                for rot in (0.0, 90.0):
+                    if fits(r, rot, x, y) and pads_clear(self.pad_boxes(r, side, rot, x, y), nets):
+                        self.commit(r, side, rot, x, y, note="in ball field")
+                        done = True
+                        break
+                if done:
+                    break
+            if not done:
+                rest2.append(r)
+        for f in fields:                                # the rest stays out of the ball fields
+            self.grid.mark(side, f)
+        return rest2
+
     # one block, one strategy
     def place_block(self, blk: Block, todo, strat) -> tuple:
         anchor, order, tmode, rots = strat
@@ -460,13 +615,18 @@ class _Placer:
         else:
             rest.sort(key=lambda r: (-self.ctx.keepout[r].area, r))
         main_xy = self.centre(blk.main) if blk.main in self.placed else None
+        targets = {}
         for r in rest:
-            if tmode == "fill":
-                tgt = base
+            if tmode == "fill" and not blk.under_bga:
+                targets[r] = base
             else:
                 own = _owner(self.d, r)
-                tgt = self.pin_target(r, own) or (self.centre(own) if own in self.placed else None) \
+                targets[r] = self.pin_target(r, own) or (self.centre(own) if own in self.placed else None) \
                     or main_xy or base
+        if blk.under_bga:
+            rest = self.via_grid(blk, rest, targets)
+        for r in rest:
+            tgt = targets[r]
             ok = (self.try_place(r, blk.side, blk.box, tgt, rots=rots[:1])
                   or self.try_place(r, blk.side, blk.box, tgt, rots=rots[1:])) if tmode == "fill" \
                 else self.try_place(r, blk.side, blk.box, tgt)
@@ -686,9 +846,38 @@ def render_svg(layout: Layout, ctx: LayoutContext, plan: BlockPlan, side: str, m
     return "\n".join(out)
 
 
+def bga_site_conflicts(design, ctx: LayoutContext, plan: BlockPlan, placements: dict) -> dict:
+    """{BGA ref: [parts on the other side whose pads come closer than via radius + clearance to a fan-out
+    via site of another net]} for every BGA named in a block's ``under_bga``: the parts that would stop a
+    ball from escaping. A measure for any layout."""
+    pl = _Placer(design, ctx, plan, Board(1.0, 1.0))
+    pl.placed = dict(placements)
+    keep = plan.bga_via_radius_mm + plan.bga_via_clearance_mm
+    out = {}
+    bgas = {g for b in plan.blocks.values() for g in b.under_bga if g in placements}
+    for g in sorted(bgas):
+        sites, field, _ = pl.bga_sites(g)
+        other = BOTTOM if placements[g].side == TOP else TOP
+        bad = []
+        for r, p in placements.items():
+            if r == g or p.side != other:
+                continue
+            nets = pl.pin_nets(r)
+            for num, (_x, _y, b) in pl.pad_boxes(r, p.side, p.rotation, p.x, p.y).items():
+                if b.x1 < field.x0 or b.x0 > field.x1 or b.y1 < field.y0 or b.y0 > field.y1:
+                    continue
+                if any(n != nets.get(num) and math.hypot(max(b.x0 - x, 0.0, x - b.x1), max(b.y0 - y, 0.0, y - b.y1))
+                       < keep for (x, y), n in sites.items()):
+                    bad.append(r)
+                    break
+        out[g] = sorted(bad)
+    return out
+
+
 # ---------------------------------------------------------------------------- plan from data
 
-_BLOCK_KEYS = ("box_mm", "side", "main", "anchor", "refs", "rotation", "support_block", "max_height_mm", "note")
+_BLOCK_KEYS = ("box_mm", "side", "main", "anchor", "refs", "rotation", "support_block", "max_height_mm",
+               "under_bga", "note")
 
 
 def plan_from_dict(doc: dict) -> BlockPlan:
@@ -716,7 +905,8 @@ def plan_from_dict(doc: dict) -> BlockPlan:
         blocks[name] = Block(name, Box(x0, y0, x1, y1), side=b.get("side", TOP), main=b.get("main", ""),
                              anchor=b.get("anchor", "c"), refs=tuple(b.get("refs", ())),
                              rotation=b.get("rotation"), support_block=b.get("support_block", ""),
-                             max_height_mm=b.get("max_height_mm"), note=b.get("note", ""))
+                             max_height_mm=b.get("max_height_mm"), under_bga=tuple(b.get("under_bga", ())),
+                             note=b.get("note", ""))
     keepouts = []
     for k in doc.get("keepouts") or ():
         x0, y0, x1, y1 = (float(v) for v in k["box_mm"])

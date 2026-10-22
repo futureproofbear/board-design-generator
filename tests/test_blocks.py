@@ -127,3 +127,50 @@ def test_plan_from_dict():
     assert plan.keepouts[0].max_height_mm == 1.0 and plan.clearance_mm == 0.2
     layout, rep = place_blocks(_sensors(1), plan, Board(20, 20))
     assert not rep.unplaced
+
+
+def _bga_board(ncaps=12):
+    """A 0.8 mm BGA (KiCad library footprint) with supply and ground balls, decoupled from the other side."""
+    from bdgen.layout import geometry as geo
+    from bdgen.model import Design, Instance, Part, Pin, PinType
+    fp = "Package_BGA:BGA-121_9.0x9.0mm_Layout11x11_P0.8mm_Ball0.4mm_Pad0.35mm_NSMD"
+    g = geo.load(fp)
+    assert g.provenance == "kicad_mod"
+    pads = sorted(p.number for p in g.pads)
+    bga = Part(key="bga", mpn="BGA121", footprint=fp,
+               pins=[Pin(n, "VDD" if i % 3 == 0 else ("GND" if i % 3 == 1 else "IO%d" % i),
+                         PinType.POWER_IN if i % 3 < 2 else PinType.BIDIR) for i, n in enumerate(pads)])
+    cap = Part(key="C", mpn="C", footprint="Capacitor_SMD:C_0402_1005Metric",
+               pins=[Pin("1", "~", PinType.PASSIVE), Pin("2", "~", PinType.PASSIVE)])
+    d = Design("bga")
+    d.add_instance(Instance("U1", bga, footprint=fp))
+    for i, n in enumerate(pads):
+        d.connect("VDD" if i % 3 == 0 else ("GND" if i % 3 == 1 else "IO%d" % i), ("U1", n))
+    d.nets["VDD"].is_power = True
+    for k in range(1, ncaps + 1):
+        d.add_instance(Instance("C%d" % k, cap, value="100nF", footprint=cap.footprint,
+                                attributes={"decouples": "U1"}))
+        d.connect("VDD", ("C%d" % k, "1"))
+        d.connect("GND", ("C%d" % k, "2"))
+    return d
+
+
+def test_decoupling_under_a_bga_keeps_the_via_sites_free():
+    from bdgen.layout.blocks import bga_site_conflicts
+    from bdgen.layout.model import LayoutContext
+    d = _bga_board()
+    plan = BlockPlan({"soc": Block("soc", Box(5, 5, 20, 20), main="U1", support_block="soc_b"),
+                      "soc_b": Block("soc_b", Box(5, 5, 20, 20), side=BOTTOM, under_bga=("U1",))})
+    layout, rep = place_blocks(d, plan, Board(25, 25))
+    caps = [r for r in d.instances if r.startswith("C")]
+    assert all(layout.placements[r].side == BOTTOM for r in caps)
+    assert not rep.overflow and not rep.unplaced
+    ctx = LayoutContext(d, Board(25, 25))
+    assert bga_site_conflicts(d, ctx, plan, layout.placements) == {"U1": []}
+    assert sum(1 for r in caps if layout.placements[r].note == "via grid") >= len(caps) // 2
+    # without under_bga the same parts are packed over the field, and the measure sees it
+    plan2 = BlockPlan({"soc": Block("soc", Box(5, 5, 20, 20), main="U1", support_block="soc_b"),
+                       "soc_b": Block("soc_b", Box(5, 5, 20, 20), side=BOTTOM)})
+    layout2, _ = place_blocks(_bga_board(), plan2, Board(25, 25))
+    plan2.blocks["soc_b"].under_bga = ("U1",)
+    assert bga_site_conflicts(d, ctx, plan2, layout2.placements)["U1"]

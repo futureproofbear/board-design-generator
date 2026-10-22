@@ -21,8 +21,11 @@ For a new board, start here, not with the optimiser below:
 5. Acceptance measure, every run: `rep.pin_distance` (support part pad to the pin it serves). Judge
    placement on it, not on area or wirelength.
 
-Not yet in it (TODO.md): decoupling on the BGA via grid under a BGA (keep the dog-bone via sites free),
-overflow targets for test points on rails.
+Under a BGA, give the decoupling block `under_bga=(BGA refs)`: its parts keep every fan-out via site of
+another net free (two-pad parts on the via grid, a pad on a site of their own net), and
+`bga_site_conflicts()` measures any layout on it. If parts then overflow, the block is too small for
+decoupling that leaves the balls an escape: enlarge it. Not yet in it (TODO.md): overflow targets for
+test points on rails.
 
 ## Routing: three steps (FRAMEWORK.md step 5)
 

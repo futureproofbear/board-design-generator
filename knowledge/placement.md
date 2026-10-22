@@ -4,6 +4,11 @@
   60 blocks, both sides) with the same floorplan and blocks as that design's own placer: 3 parts
   outside their block against 4, support part to served pin median 4.8 mm against 6.8 mm, parts over
   10 mm from their pin 182 against 239; 15 s, no pcbnew. *measured, 2026-10*
+- **Decoupling under a BGA on the via grid** (`Block.under_bga`). On the same private design the
+  framework placed the bottom decoupling of the SoC and three DRAMs with no pad near another net's
+  fan-out via site, against 43 blocking parts in the design's own placement; 45 two-pad parts sit with a
+  pad on a via site of their own net. Keeping the sites free costs room: four capacitors no longer fit
+  their blocks, which says the blocks are too small, not that the rule is wrong. *measured, 2026-10*
 - **Assign a shared-rail capacitor to a part in its own block.** Balancing rail capacitors over every
   part on the rail sends a capacitor the floorplan put at the regulator to a load across the board, and
   the target and the measure follow it. Restricting the choice to the block's parts (a support block

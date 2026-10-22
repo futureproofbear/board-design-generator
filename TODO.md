@@ -296,14 +296,6 @@ complete on this board.
 
 ## Placement engines
 
-- [ ] **Block placer: decoupling on the BGA via grid.** Under a BGA the bottom
-      parts must leave the dog-bone via sites free or the balls cannot escape
-      (a private design found 261 balls blocked by capacitor pads of other nets
-      before it did this). Two-pad 0402s go onto the via grid -- one pad on a
-      via site of its own net, the other over the neighbouring site of its
-      other net -- and the rest anywhere in the field clear of other nets'
-      sites. Port from the private design's placer (legalise_under), needs the
-      ball nets and the fan-out pattern (fanout.py).
 - [ ] **Block placer: overflow targets.** A part whose owner is a balanced
       choice on a rail (a test point) can be sent far from its block when it
       overflows; target the block instead.
