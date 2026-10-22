@@ -1,0 +1,7 @@
+{
+  "name": "bdgen",
+  "version": "0.2.0",
+  "description": "Board-design framework skills and agents: part intake, datasheet sourcing, design checks, placement practice, PCB emission, placement and routing, decision records, rule auditing",
+  "skills": ["./.claude/skills/"],
+  "agents": ["./.claude/agents/rule-auditor.md"]
+}

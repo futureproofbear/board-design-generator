@@ -8,7 +8,7 @@ default nor the prose was a decision, and nothing in the framework would have
 objected to either.
 
 The estimate is not new engineering. It applies the model already written down
-and sourced in :mod:`designs.alpha15_stackup`, which set the monolithic board's
+and sourced in :mod:`alpha15_stackup` (examples/alpha15), which set the monolithic board's
 ten layers:
 
 1. **BGA escape.** At 0.8 mm pitch a 0.45 mm via pad leaves 0.35 mm between

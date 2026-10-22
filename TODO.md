@@ -162,7 +162,7 @@ Koheron drawings; every part and every component value is ours.
 
 ## Mezzanine partition
 
-`designs/alpha15_carrier.py` builds the carrier by transforming the monolithic
+`examples/alpha15/alpha15_carrier.py` builds the carrier by transforming the monolithic
 design: 112 parts move, 143 nets cross, two FX10A-120S carry them in 225 of 240
 positions.
 
@@ -380,7 +380,7 @@ five classes below are mechanically checkable; only the fifth needs judgement.
       favourable seed quoted as representative, and origin-to-origin distance
       reported as though it were the courtyard gap `layout.proximity` checks.
 
-## Decisions to record in `designs/DECISIONS.md`
+## Decisions to record in `examples/alpha15/DECISIONS.md`
 
 - [ ] **D-010 and D-017 are stale.** D-010's title still says 113 x 108 mm; the
       board is 102 x 99 mm, measured from the STEP model. D-017 describes the

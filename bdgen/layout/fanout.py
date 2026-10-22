@@ -51,7 +51,7 @@ For each connected ball of each detected fine-pitch ball grid:
    longer waste an attempt trying to leave the ball field on the top layer.
 
 Balls a dogbone cannot reach get **via-in-pad** instead -- a via centred on the
-ball itself.  ``designs/alpha15_layout.yaml`` declares ``via_in_pad: true``
+ball itself.  ``examples/alpha15/alpha15_layout.yaml`` declares ``via_in_pad: true``
 (D-024) and this is the stage that finally reads it: D-034 found the flag had
 zero readers anywhere in ``bdgen``.  Two things send a ball down that path.
 Either no gap site around it is legal -- which is the whole of the DDR4
@@ -179,7 +179,7 @@ class FanoutOptions:
     is also a via sitting in the middle of the only lattice rings 1-8 have to
     escape through, so "dogbone everything" is not obviously right.  0 means no
     limit; the value that measured best on the ALPHA15 monolith is recorded in
-    ``designs/alpha15_polarfire.alpha15_fanout``.
+    ``examples/alpha15/alpha15_polarfire.alpha15_fanout``.
     """
     max_pitch_mm: float = DEFAULT_MAX_PITCH_MM
     min_balls: int = DEFAULT_MIN_BALLS
@@ -813,7 +813,7 @@ def _plan_field(grid, f: BallField, obs: _Field, routable: set,
             deferred.append((ring, pin, i, j, bx, by, net))
 
     # via-in-pad for whatever a dogbone could not reach.  This is the
-    # mechanism designs/alpha15_layout.yaml's via_in_pad: true declares, and
+    # mechanism examples/alpha15/alpha15_layout.yaml's via_in_pad: true declares, and
     # D-024 chose the ten-layer stack expecting to need it.
     for ring, pin, i, j, bx, by, net in deferred:
         nid = grid.net_id[net]

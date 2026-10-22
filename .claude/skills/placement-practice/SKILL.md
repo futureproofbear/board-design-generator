@@ -68,7 +68,7 @@ So: work from this list, not from what looks wrong in the render. Anything marke
 - **rule** -- a `bdgen/rules/` check reports it; a violation is an error or warning
 - **derived** -- computed from the netlist and applied automatically, no
   declaration needed
-- **declared** -- expressible in `designs/*_layout.yaml`, but only if somebody
+- **declared** -- expressible in `examples/alpha15/*_layout.yaml`, but only if somebody
   writes it down for that board
 - **missing** -- the framework cannot express it at all
 

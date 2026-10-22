@@ -24,7 +24,7 @@ schematic netlist ───────────┴─▶ cluster ─▶ seed
 ## Driving it
 
 ```python
-import sys; sys.path.insert(0, "designs")
+import sys; sys.path.insert(0, "examples/alpha15")
 from alpha15_polarfire import build
 from alpha15_layout import alpha15_constraints
 from bdgen.layout import pipeline
@@ -199,7 +199,7 @@ part the placer has been told is worthless will be placed as though it is.
 
 ## Requirements are data
 
-They live in `designs/*_layout.yaml`, read by `bdgen.layout.spec.load()`.
+They live in the design's `*_layout.yaml` (for the example, `examples/alpha15/alpha15_layout.yaml`), read by `bdgen.layout.spec.load()`.
 Schema is in that module's docstring. Sections: `board`, `edge_groups`,
 `opposite`, `regions`, `anchor`, `matched`, `between`, `domain_separation`,
 `net_weights`.

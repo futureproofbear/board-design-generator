@@ -5,7 +5,7 @@ Until this module existed the ALPHA15's six declared plane layers were
 built: :mod:`bdgen.layout.route` says plane nets "are not routed at all, which
 is correct -- they are poured", ``library/board_features`` warns that a
 fiducial must stay clear in case "a plane pour reaches it", and
-``designs/alpha15_stackup.py``'s second design driver -- *every signal layer
+``examples/alpha15/alpha15_stackup.py``'s second design driver -- *every signal layer
 needs a plane on both sides, or return current has nowhere to go* -- is the
 reason the board has ten layers at all.  Measured on the emitted board: four of
 ten layers carried copper, the six plane Gerbers were 23 757 bytes each and
@@ -127,7 +127,7 @@ class PourOptions:
                     **kw) -> "PourOptions":
         """Derive the pour geometry from the stackup's escape plan.
 
-        ``escape`` is ``designs/alpha15_stackup.py:ESCAPE``.  Every number
+        ``escape`` is ``examples/alpha15/alpha15_stackup.py:ESCAPE``.  Every number
         below comes either from it or from the vendor's own ``.kicad_dru``,
         which is the point -- a plane clearance invented here would be a
         second, competing statement of a number the design has already made.

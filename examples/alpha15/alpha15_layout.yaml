@@ -54,7 +54,7 @@ board:
   # PCB, which quietly absorbed any density problem. Isolating the dense PCB
   # slab at z = 0 puts the board at X 0..102, Y -98..0. See D-010.
   outline_mm: [102, 99]
-  # Ten, matching designs/alpha15_stackup.py. Stated here because until it was,
+  # Ten, matching examples/alpha15/alpha15_stackup.py. Stated here because until it was,
   # nothing stated it at all: the loader dropped the key, so this board took
   # Board's default of four while its own stackup module built ten, and no
   # check compared them. fab.layer_count is what found it.

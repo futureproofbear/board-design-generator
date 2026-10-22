@@ -13,7 +13,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for _p in (ROOT, os.path.join(ROOT, "designs")):
+for _p in (ROOT, os.path.join(ROOT, "examples", "alpha15")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -3816,7 +3816,7 @@ def test_a_stub_is_offered_only_where_the_pad_cannot_hold_the_via():
 def test_the_stage_reads_the_boards_own_via_in_pad_declaration():
     """D-034's lesson, applied to the second stage that could ignore it.
 
-    ``designs/alpha15_layout.yaml`` declares ``via_in_pad: true`` (D-024) and
+    ``examples/alpha15/alpha15_layout.yaml`` declares ``via_in_pad: true`` (D-024) and
     for most of this project nothing read it.  ``PlaneViaOptions.via_in_pad``
     is therefore a switch a caller is expected to *derive* from the board, and
     turning it off has to change the answer -- otherwise the declaration is
@@ -4194,7 +4194,7 @@ def test_no_net_is_excluded_as_a_plane_that_nothing_pours():
     "skipped as poured" against "actually poured".
     """
     import sys
-    sys.path[:0] = ["designs"]
+    sys.path[:0] = [os.path.join(ROOT, "examples", "alpha15")]
     import alpha15_polarfire as mono
     import alpha15_layout as lay
     import alpha15_stackup as stk
@@ -4262,7 +4262,7 @@ def test_a_many_load_regulator_still_gets_an_anchor():
     pulled the output stage away. Anchored, that becomes 20.5 mm and 12.4%.
     """
     import sys
-    sys.path[:0] = ["designs"]
+    sys.path[:0] = [os.path.join(ROOT, "examples", "alpha15")]
     import alpha15_polarfire as mono
     from bdgen.layout.constraints import auto_load_proximity
 
@@ -4311,7 +4311,7 @@ def test_a_regulator_must_be_able_to_supply_its_rail():
     rating makes survivable.
     """
     import sys
-    sys.path[:0] = ["designs"]
+    sys.path[:0] = [os.path.join(ROOT, "examples", "alpha15")]
     import alpha15_polarfire as mono
     from bdgen.rules.power import SourceCanSupplyTheRail
 
@@ -4356,7 +4356,7 @@ def test_a_current_rating_that_cannot_be_parsed_is_skipped_not_guessed():
     skipped rather than assumed adequate.
     """
     import sys
-    sys.path[:0] = ["designs"]
+    sys.path[:0] = [os.path.join(ROOT, "examples", "alpha15")]
     import alpha15_polarfire as mono
     from bdgen.rules.power import SourceCanSupplyTheRail as S
 

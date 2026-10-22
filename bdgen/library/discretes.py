@@ -909,7 +909,7 @@ def register(lib) -> None:
             "zero_drift": True, "vs_range_v": (4.0, 36.0),
             "datasheet": "https://www.ti.com/lit/ds/symlink/opa188.pdf"},
         # Every number here is load-bearing somewhere in the front-end
-        # arithmetic in designs/alpha15_polarfire.py, so it lives where a
+        # arithmetic in examples/alpha15/alpha15_polarfire.py, so it lives where a
         # check can read it rather than only in a comment.  The two that
         # decide the topology outright are `vs_total_range_v` and
         # `input_cm_headroom_v`: the ADA4817's input common mode reaches only
@@ -964,7 +964,7 @@ def register(lib) -> None:
             "specified_outer_diameter_mm": 6.0,
             "substitution_note": (
                 "no installed KiCad footprint is a 6 mm-class jack; "
-                "see designs/DECISIONS.md D-016")},
+                "see examples/alpha15/DECISIONS.md D-016")},
     }
     for libname, sym, key in grounded:
         try:

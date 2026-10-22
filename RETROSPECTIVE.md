@@ -136,7 +136,7 @@ regulators from their output rails rather than their cluster.
 ## What went right, and should be kept
 
 - **The declarative requirements file.** Everything that moved into
-  `designs/alpha15_layout.yaml` became checkable and stopped being re-litigated.
+  `examples/alpha15/alpha15_layout.yaml` became checkable and stopped being re-litigated.
 - **The rule-gated repair.** Three gradient-based attempts at constraint repair
   failed, the third making `between` *worse* because 299 association pairs
   outvoted one term. What worked was an exact position search where **every move

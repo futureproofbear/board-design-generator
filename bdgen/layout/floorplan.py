@@ -14,7 +14,7 @@ ownership the capture already records:
     rf_dac              33        6.1        31.2 x 25.6     <- tight, declared
 
 The board is 102 x 99 mm.  The power section covers essentially all of it, and
-the one tight block is tight because ``designs/alpha15_layout.yaml`` anchors it
+the one tight block is tight because ``examples/alpha15/alpha15_layout.yaml`` anchors it
 there -- not because anything in the optimiser was pulling it together.
 
 **Why the existing terms cannot fix this.**  ``cost.cohesion_cost`` already
@@ -98,7 +98,7 @@ Locked parts
 
 Seventeen parts on this board are placement *inputs*: six end-launch SMAs, five
 bulk-I/O connectors, the card edge, the mezzanine socket, three fiducials and
-the JTAG header, all locked by ``designs/alpha15_layout.yaml`` before this stage
+the JTAG header, all locked by ``examples/alpha15/alpha15_layout.yaml`` before this stage
 runs.  (Passing ``mechanical=`` as well pre-places and locks the shield cans'
 contents too, and this stage treats those exactly the same way.)  They are never
 moved, and they are never given a region -- a region is a bound on where a part
@@ -272,7 +272,7 @@ def follow_declared_proximity(design, blocks: dict, constraints) -> tuple:
     """Move a part declared close to something in another block *into* that block.
 
     ``Proximity(a, b)`` is asymmetric in this codebase and always has been: ``a``
-    is the part that yields.  ``designs/alpha15_layout.yaml`` says so in prose --
+    is the part that yields.  ``examples/alpha15/alpha15_layout.yaml`` says so in prose --
     "the connector cannot move, so the device must" -- and
     :func:`constraints.auto_load_proximity` generates ``Proximity(regulator,
     load)`` for the same reason.  So when such a pair crosses a block boundary,

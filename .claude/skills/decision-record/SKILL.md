@@ -1,11 +1,11 @@
 ---
 name: decision-record
-description: Record a load-bearing design decision in designs/DECISIONS.md, or retract one that new evidence has overturned. Use when choosing a part, package, topology or rail structure, and whenever a previously recorded decision turns out to be wrong.
+description: Record a load-bearing design decision in the design's DECISIONS.md (in the design repo; examples/alpha15/DECISIONS.md for the bundled example), or retract one that new evidence has overturned. Use when choosing a part, package, topology or rail structure, and whenever a previously recorded decision turns out to be wrong.
 ---
 
 # Recording a decision
 
-`designs/DECISIONS.md` exists because decisions on this project kept being
+A design's `DECISIONS.md` exists because decisions on this project kept being
 overturned by data that arrived later. Eight of the thirty-five records so far
 supersede or correct an earlier one. That is not a failure of the process — it
 *is* the process, and it only works if the retractions are written down as

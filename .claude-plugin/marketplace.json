@@ -1,0 +1,7 @@
+{
+  "name": "bdgen-marketplace",
+  "owner": {"name": "futureproofbear"},
+  "plugins": [
+    {"name": "bdgen", "source": "./", "description": "Board-design framework skills and agents"}
+  ]
+}

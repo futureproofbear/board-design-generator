@@ -399,7 +399,7 @@ python -m bdgen.cli check $D --rule erc.unconnected_signal --severity warning
 python -m bdgen.cli tool inspect_instance ref=U7 | head -40
 ```
 
-`designs/alpha15_polarfire.py` has a `_find(part, *candidates)` helper for pins
+`examples/alpha15/alpha15_polarfire.py` has a `_find(part, *candidates)` helper for pins
 whose names differ between the structural model and the real ball map
 (`DDR_A0` vs `MSS_DDR_A0`).
 

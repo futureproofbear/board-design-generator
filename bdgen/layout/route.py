@@ -51,7 +51,7 @@ router:
 * **It routes on a fixed grid at one width.**  Cell pitch is
   ``trace + clearance`` from the escape plan (0.09 + 0.09 mm), so every trace
   comes out 0.09 mm wide.  The impedance plan in
-  ``designs/alpha15_stackup.impedance_plan()`` calls for 0.13-0.19 mm on the
+  ``examples/alpha15/alpha15_stackup.impedance_plan()`` calls for 0.13-0.19 mm on the
   striplines.  Widths are therefore **not** to the impedance plan, and the
   routed lengths here are geometry, not a timing budget.
 * **No differential-pair routing.**  ``lvds``, ``sgmii`` and ``ddr4_clk`` nets
@@ -179,7 +179,7 @@ from bdgen.layout.model import BOTTOM, RouteResult, Segment, Via
 # Defaults
 # --------------------------------------------------------------------------
 
-#: Escape geometry.  These are ``designs/alpha15_stackup.ESCAPE`` verbatim.
+#: Escape geometry.  These are ``examples/alpha15/alpha15_stackup.ESCAPE`` verbatim.
 #: They are duplicated as defaults rather than imported because ``bdgen`` is
 #: the library and ``designs`` is a consumer of it, and a library that imports
 #: its caller's numbers cannot be reused.  A caller with a different escape
@@ -3253,7 +3253,7 @@ def route(ctx, layout, stack, *, grid: RouteGrid = None,
             "this grid pitch there is no free cell between neighbouring balls "
             "on the top layer, so an interior ball can only leave the top "
             "layer through its own pad.  These need via-in-pad plating, which "
-            "designs/alpha15_layout.yaml declares (D-024).  %s"
+            "examples/alpha15/alpha15_layout.yaml declares (D-024).  %s"
             % (via_in_pad, sum(1 for v in res.vias if v.kind == "signal"),
                "They are the router's own fallback and are additional to the "
                "escape vias bdgen.layout.fanout placed deliberately."

@@ -118,7 +118,7 @@ Every via is now emitted `F.Cu–B.Cu`. Two rules to carry:
 
 ## The escape plan names the fabricator, and four things read it
 
-`designs/alpha15_stackup.py:ESCAPE` carries `fab`, `hole_clearance_mm`,
+`examples/alpha15/alpha15_stackup.py:ESCAPE` carries `fab`, `hole_clearance_mm`,
 `hole_to_hole_mm` and `dru` beside the via and trace geometry (D-083). Read by:
 
 - the **router** (`agent.route` passes the hole rules; `via_keepout_mm` sizes
@@ -214,7 +214,7 @@ and re-verify before anyone orders.
 
 ## Net classes must carry the real geometry
 
-Trace width and gap come from `designs/alpha15_stackup.py:impedance_plan()` —
+Trace width and gap come from `examples/alpha15/alpha15_stackup.py:impedance_plan()` —
 the same solve that produced the stackup. That way the layout tool enforces the
 impedance the design was checked against, rather than a default that looks
 plausible.

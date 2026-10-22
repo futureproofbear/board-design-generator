@@ -3,7 +3,7 @@
 Run this file **as a script**, with KiCad's bundled Python -- it is the only
 interpreter that has `pcbnew`:
 
-    "C:/Users/jerem/AppData/Local/Programs/KiCad/10.0/bin/python.exe" \
+    "<KiCad install>/bin/python.exe" \
         tools/freeroute.py out/fab/alpha15.kicad_pcb --strip --passes 4
 
 Why this exists
@@ -56,8 +56,10 @@ import pcbnew
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from bdgen import sexpr
 
-JAVA = r"C:\Program Files\Eclipse Adoptium\jre-25.0.4.101-hotspot\bin\java.exe"
-JAR = r"C:\Users\jerem\tools\freerouting\freerouting-2.3.0.jar"
+# Java and the Freerouting jar: BDGEN_JAVA / BDGEN_FREEROUTING_JAR, else java on the PATH and
+# ~/tools/freerouting/freerouting-2.3.0.jar. Freerouting runs locally: no board leaves the machine.
+JAVA = os.environ.get("BDGEN_JAVA") or shutil.which("java") or "java"
+JAR = os.environ.get("BDGEN_FREEROUTING_JAR") or os.path.expanduser("~/tools/freerouting/freerouting-2.3.0.jar")
 
 
 def copper(path: str) -> dict:

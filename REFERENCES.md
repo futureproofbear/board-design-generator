@@ -26,7 +26,7 @@ anything scraped from the web.
 
 | Document | Used for |
 |---|---|
-| [Koheron ALPHA15 User Guide](https://www.koheron.com/support/user-guides/alpha15/) | The whole board specification: converter selection, Zynq bank assignments and voltages, expansion connector contract, clocking topology, housekeeping, power rails. Everything in `designs/alpha15_spec.py`. |
+| [Koheron ALPHA15 User Guide](https://www.koheron.com/support/user-guides/alpha15/) | The whole board specification: converter selection, Zynq bank assignments and voltages, expansion connector contract, clocking topology, housekeeping, power rails. Everything in `examples/alpha15/alpha15_spec.py`. |
 | [ALPHA15 product page](https://www.koheron.com/fpga/alpha15-18-bit-15-msps-acquisition-board/) | Headline specifications used as the "equal or better" baseline in `bdgen/compare.py`. |
 
 The reference bank plan this yields — 48 pins at 2.5 V in bank 34, 48 at 3.3 V

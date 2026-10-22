@@ -471,7 +471,7 @@ pre-fix design and to stay silent after, per `rule-auditor` discipline.
 ### Context
 
 Placement needs an outline, and the design did not have one. `BoardSpec` has no
-dimension field, and nothing in `designs/` declared a board size, so the board
+dimension field, and nothing in `examples/alpha15/` declared a board size, so the board
 emitter defaulted to a plausible-looking 100 × 60 mm.
 
 That number turns out to decide whether the board is placeable at all. The
@@ -985,7 +985,7 @@ the router and nothing could length-match a pair.
   per row is a catalogued FTSH size (Samtec lists FTSH-129-01-L-DH), so this is
   a real ordering code and not an extrapolation.
 * **The pinout is transcribed position by position** into `EXPANSION_PINOUT` in
-  `designs/alpha15_polarfire.py`, from the guide's own diagram, with the guide's
+  `examples/alpha15/alpha15_polarfire.py`, from the guide's own diagram, with the guide's
   names mapped onto this design's nets (`PRECISION_DACn` to `EXP_DACn`,
   `VREF_4V096` to `REF_4V096`, `VCCIO_2V5` to `VDD_2V5`, and so on).
 * **`exp_ioa` becomes 5 differential signals and `exp_iob` 8**, both with
@@ -2994,7 +2994,7 @@ degree bevel or it peels the socket's contacts.
 
 Neither is visible in Gerbers, so neither can be checked from the artwork. New
 rule **`fab.card_edge_finish`** fires when a design places a card-edge part
-without declaring both, and `designs/alpha15_polarfire.py` now carries a
+without declaring both, and `examples/alpha15/alpha15_polarfire.py` now carries a
 `fab_notes` list covering plating, bevel, board finish, via-in-pad and the
 impedance targets.
 
@@ -4175,7 +4175,7 @@ In the pad first. For a decoupling capacitor the loop that sets the effective
 inductance is pad -> via -> plane -> via -> pad, so every millimetre of stub is
 loop the capacitor has to drive and an in-pad via makes the term zero. D-024
 chose ten layers *expecting* to need filled-and-capped in-pad vias and
-`designs/alpha15_layout.yaml` declares `via_in_pad: true`; this is the second
+`examples/alpha15/alpha15_layout.yaml` declares `via_in_pad: true`; this is the second
 stage to read that declaration rather than restate it (D-034).
 
 Decoupling capacitors are ordered first, from
@@ -4523,7 +4523,7 @@ records (D-009, D-041):
 | rf_dac | 33 | 6.1 | 31.2 x 25.6 |
 
 The board is 102 x 99 mm, so the power section covers essentially all of it. The
-one tight block is tight because `designs/alpha15_layout.yaml` anchors it there,
+one tight block is tight because `examples/alpha15/alpha15_layout.yaml` anchors it there,
 not because the optimiser did anything.
 
 **The root cause is a deliberate and correct decision one level down.**
@@ -6250,7 +6250,7 @@ plus fanout on the two best:
 
 **Seed 3, no fanout.** It is 6.3 points above seed 0, at least as good on every
 class, and beats the best fanout arm outright while keeping all six DDR4 clock
-nets. `designs/alpha15_layout.PLACEMENT_SEED` records it.
+nets. `examples/alpha15/alpha15_layout.PLACEMENT_SEED` records it.
 
 D-063 rejected fanout on one seed and one configuration. It has now been
 measured on two seeds with the corridor, via-span, pad-shape and per-net-width
@@ -8149,7 +8149,7 @@ explained *why*, which is what makes it a result rather than a dead end.
 **Date:** 2026-09-14
 
 Placement decides this board (D-092), so the hierarchy that drives it was
-examined rather than assumed.  `designs/alpha15_polarfire.py` declares 12
+examined rather than assumed.  `examples/alpha15/alpha15_polarfire.py` declares 12
 functional blocks naming 74 parts; `floorplan.expand_blocks` follows
 `attributes["decouples"]` transitively and reaches **428 of 470**, leaving 42
 (mostly pull-ups and terminators that state no owner).  Each block gets one

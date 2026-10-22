@@ -507,7 +507,7 @@ def build_pcb(design, stack, placement=None, outline_mm=DEFAULT_OUTLINE_MM,
     pours every layer whose :class:`bdgen.stackup.Layer` declares a ``pour``
     net, with :class:`bdgen.layout.pour.PourOptions` defaults; pass a
     ``PourOptions`` to use the board's own escape-derived geometry (see
-    ``designs/alpha15_stackup.py:pour_options``), or ``False`` to emit no
+    ``examples/alpha15/alpha15_stackup.py:pour_options``), or ``False`` to emit no
     zones at all.  A stackup declaring no pour net gets nothing either way,
     so a design that has not been taught about planes keeps its exact
     previous output.
@@ -2020,7 +2020,7 @@ def drc(pcb_path: str, schematic: str = "", report_path: str = "",
     fabricator bounces those.
 
     The default is unchanged, because every recorded number in
-    ``designs/DECISIONS.md`` is an error count and silently redefining it
+    ``examples/alpha15/DECISIONS.md`` is an error count and silently redefining it
     would invalidate the lot.  What changed is that the returned dict now
     carries ``severity``, so a caller reporting the number can say which
     question was asked -- and cannot claim a total it did not request.

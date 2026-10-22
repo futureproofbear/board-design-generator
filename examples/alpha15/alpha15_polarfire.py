@@ -38,7 +38,7 @@ D-012..D-017:
     length-match them (D-017).
 
 Target part: **MPFS095T-1FCVG784I**.  The package is not the smallest the die is
-offered in, and that is deliberate -- see ``designs/DECISIONS.md`` D-001.  In
+offered in, and that is deliberate -- see ``examples/alpha15/DECISIONS.md`` D-001.  In
 short: the board needs 2.5 V and 3.3 V fabric I/O simultaneously, and the
 FCVG484 bonds out only one bank able to supply either.
 
@@ -164,7 +164,7 @@ EXPANSION_PINOUT = {
 }
 
 
-#: The selected part.  See designs/DECISIONS.md D-001 before changing this.
+#: The selected part.  See examples/alpha15/DECISIONS.md D-001 before changing this.
 TARGET_PACKAGE = "FCVG784"
 
 
@@ -199,7 +199,7 @@ def build(package: str = TARGET_PACKAGE, lib=None, dac: str = "",
         "ported_from": "Koheron ALPHA15 (XC7Z020-2CLG400I)",
         "target_device": fpga_part.mpn,
         "package": package,
-        "decision_record": "designs/DECISIONS.md#d-001",
+        "decision_record": "examples/alpha15/DECISIONS.md#d-001",
         "variant_dac": dac,
         "variant_expansion": expansion,
         "package_is_default": package == TARGET_PACKAGE,
@@ -312,7 +312,7 @@ def build(package: str = TARGET_PACKAGE, lib=None, dac: str = "",
     # strings below saying "buck" and "inverting". `power.source_current_rating`
     # reports what that cost: a 200 mA linear part on a 5000 mA rail (25x, and
     # 43.5 W if it were real), and a *positive* regulator on a -3.3 V rail.
-    # See D-053 and `designs/REGULATOR_INTAKE.md`.
+    # See D-053 and `examples/alpha15/REGULATOR_INTAKE.md`.
     #
     # Feedback dividers are computed per part and the two references differ --
     # LT8645S regulates FB to **0.97 V** and LT8610AC to **0.800 V**. Assuming
@@ -2111,7 +2111,7 @@ def alpha15_fanout():
     inner ball's escape against the outer rings' channels.
 
     ``via_in_pad`` is read off the board rather than set here.  D-024 chose ten
-    layers *expecting* to need via-in-pad, and ``designs/alpha15_layout.yaml``
+    layers *expecting* to need via-in-pad, and ``examples/alpha15/alpha15_layout.yaml``
     declares it; D-034 then found that nothing in ``bdgen`` ever read that flag
     -- the router permitted in-pad vias as an emergent fallback whether the
     board declared them or not.  This is the first stage that honours the

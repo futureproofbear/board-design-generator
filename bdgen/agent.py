@@ -901,7 +901,10 @@ def _need_design(session) -> Design:
 
 
 def _ensure_designs_on_path() -> None:
+    """The framework, the bundled example, and the design folders of the repo using the framework:
+    BDGEN_DESIGN_PATH (os.pathsep-separated) and the current directory."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for p in (root, os.path.join(root, "designs")):
+    extra = [p for p in os.environ.get("BDGEN_DESIGN_PATH", "").split(os.pathsep) if p]
+    for p in (root, os.path.join(root, "examples", "alpha15"), os.getcwd(), *extra):
         if p not in sys.path:
             sys.path.insert(0, p)

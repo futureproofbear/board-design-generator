@@ -40,7 +40,7 @@ Where the via goes
 
 **In the pad, wherever the rules allow it, and on a short stub where they do
 not.**  Not as a preference -- the board declares ``via_in_pad: true`` (D-024,
-and ``designs/alpha15_layout.yaml``) -- and the three policies were measured on
+and ``examples/alpha15/alpha15_layout.yaml``) -- and the three policies were measured on
 one placement, the D-045 board, with the pours and the 1655 routed segments
 held fixed and the policy the only variable:
 

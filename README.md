@@ -1,5 +1,10 @@
 # bdgen — a headless AI framework for electronics board design
 
+> **Using bdgen for a board:** each design lives in its own repo and includes bdgen as a git submodule;
+> see [FRAMEWORK.md](FRAMEWORK.md) (layout, flow, what may go into the framework, skills plugin) and
+> [knowledge/](knowledge/README.md) for the learnings. The ALPHA15 port below is the bundled example
+> (`examples/alpha15`).
+
 `bdgen` treats a board as a **checkable artefact** rather than a drawing. You
 describe what the board must *do*, bind that description to a concrete
 programmable device, and the framework tells you whether the silicon can host
@@ -205,8 +210,8 @@ two nets.
   attempts at repairing it properly have failed. Global HPWL is stable to 0.7%
   across seeds; legalised HPWL varies 12% and costs 25–40% over the global
   result. See `TODO.md`.
-* **The board can be built two ways.** `designs/alpha15_polarfire.py` is the
-  monolithic capture. `designs/alpha15_carrier.py` transforms it into the
+* **The board can be built two ways.** `examples/alpha15/alpha15_polarfire.py` is the
+  monolithic capture. `examples/alpha15/alpha15_carrier.py` transforms it into the
   arrangement the real product uses, with the SoC on a 200-pin SO-DIMM module:
   112 parts move and 142 nets cross the boundary.
 * **The split shortens the wiring by 25%** — carrier HPWL 10734 mm against
