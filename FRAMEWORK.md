@@ -33,7 +33,7 @@ my-board/
 Set up:
 
 ```
-git submodule add <bdgen repo URL> bdgen
+git submodule add https://github.com/futureproofbear/board-design-generator.git bdgen
 git submodule update --init
 python -m pip install -e bdgen          # or put bdgen on PYTHONPATH
 set BDGEN_DESIGN_PATH=design            # where bdgen's agent and CLI look for design modules
@@ -46,7 +46,7 @@ marketplace). A design repo enables it for everyone who works in it, in its comm
 ```json
 {
   "extraKnownMarketplaces": {
-    "bdgen-marketplace": {"source": {"source": "git", "url": "<bdgen repo URL>", "ref": "main"}}
+    "bdgen-marketplace": {"source": {"source": "git", "url": "https://github.com/futureproofbear/board-design-generator.git", "ref": "main"}}
   },
   "enabledPlugins": {"bdgen@bdgen-marketplace": true}
 }
