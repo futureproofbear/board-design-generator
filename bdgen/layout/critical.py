@@ -53,6 +53,12 @@ def pairs(names) -> dict:
         for p, q in _PAIR_SUFFIX:
             if n.endswith(p) and n[: -len(p)] + q in s:
                 out[n], out[n[: -len(p)] + q] = n[: -len(p)] + q, n
+        # P/N before a lane index or a short tag (TXP0/TXN0, TXP_C/TXN_C), when the partner exists
+        for i, ch in enumerate(n):
+            if ch in "PN" and i > 0 and re.fullmatch(r"\d*(_[A-Za-z0-9]*)?", n[i + 1:]) and n[i + 1:]:
+                m = n[:i] + ("N" if ch == "P" else "P") + n[i + 1:]
+                if m in s and n not in out:
+                    out[n], out[m] = m, n
     return out
 
 

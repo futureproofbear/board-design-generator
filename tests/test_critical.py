@@ -70,3 +70,11 @@ def test_kelvin_pair_is_sense_and_overrides_apply():
     assert set(pairs(["A_P", "A_N", "B_N", "C+", "C-"])) == {"A_P", "A_N", "C+", "C-"}
     md = report_md(d, c)
     assert "## sense" in md and "SNS_P" in md
+
+
+def test_pairs_with_lane_index_or_tag_after_p_n():
+    from bdgen.layout.critical import pairs
+    got = pairs(["MSS_SGMII_TXP0", "MSS_SGMII_TXN0", "SGMII1_TXP_C", "SGMII1_TXN_C", "RESET_N", "PCIE_PERST",
+                 "PCIE_NERST"])
+    assert got["MSS_SGMII_TXP0"] == "MSS_SGMII_TXN0" and got["SGMII1_TXN_C"] == "SGMII1_TXP_C"
+    assert "RESET_N" not in got and "PCIE_PERST" not in got
