@@ -39,6 +39,15 @@
   boundary between two different plane nets to tracks on the layer next to it, and leave vias free. With
   it: 0 crossings and no loss of completion. A checker that samples the plane fill must ignore points with
   no copper (via clearance holes), or every track between BGA vias reads as crossing. *measured, same*
+- **When every routing order and the negotiation level off, the limit is channels inside the BGA fields,
+  not room between the parts.** With 0.45/0.20 mm dog-bone vias a 0.8 mm field has one 0.10 mm channel per
+  row and layer (0.35 mm gap); widening the gaps between the DRAMs or between controller and DRAM changed
+  which nets stayed open, not how many (81 of 92 each time). Through-hole via-in-pad does not help the
+  inner layers: the via lattice is the same, only shifted. Small vias do: 0.30/0.15 mm with 0.15 mm hole
+  clearance (a laser / HDI process) leave 0.50 mm, two channels. Under the three DRAMs: 81 -> 85 of 92;
+  under the controller as well: 87, and 88 with a relaxed-layer finish (open hops 21 -> 5), all DQS and
+  CK pairs still coupled. The hole clearance matters as much as the drill: at 0.25 mm the small via keeps
+  copper 0.325 mm from its centre and the second channel is gone. *measured, a private design, 2026-10*
 - **A projection-based bus planner assumes a straight bus.** Where the bus turns a corner (a DRAM beside
   the controller, the others below it), the order across the bus is not the same at both ends and the
   plan routes worse than a plain maze router. *measured, same: 69 against 84 of 92 nets*
