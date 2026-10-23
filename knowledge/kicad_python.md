@@ -32,6 +32,14 @@
   found by UUID, then save, reload, refill the zones and save again: the stored zone fill keeps the
   clearance holes of deleted vias, and a track ending there reads as dangling. Then compare the reloaded
   board's unconnected count with the input's. *measured, KiCad 10, 2026-10*
+- **A failed KiCad assert hangs a headless script** instead of raising: it waits on a dialog nobody sees,
+  with the process idle. `PCB_VIA.GetWidth()` without a layer is one (use `GetWidth(layer)`). A script that
+  sits at a few seconds of CPU and never ends is likely this; run the call in a child process with a
+  timeout and read its stderr. *measured, KiCad 10, 2026-10*
+- **KiCad joins two tracks whose round ends overlap**, even when neither end lies inside the other track
+  (two 0.09 mm tracks with ends 0.07 mm apart count as connected). A checker that joins only at shared end
+  points or T-junctions disagrees with KiCad there, and a cleanup checked by KiCad's count alone can leave
+  such a pinched joint behind (it did, removing both copies of a duplicated jog). *measured, same*
 - **A track joins a via where it reaches the via's pad, not only at the centre.** Routers end tracks
   off-centre (a via dropped into a passive's pad, an end 0.03 mm short). Test track-to-via contact by
   distance to the segment, not by matching end coordinates. *measured, same*

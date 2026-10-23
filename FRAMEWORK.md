@@ -88,11 +88,15 @@ parts library ─► circuit (Python) ─► checks ─► schematic, netlist, B
       are not planes (including the current path through shunts). Route these by hand in KiCad, or by
       their own script under their rules (DDR: plan the bus, then route, `knowledge/ddr4_routing.md`),
       and **lock** them. Locked copper is the hand-over: it marks a net as done by a person.
+      Length matching belongs to this step: `tools/length_tune.py --locked --add NET=MM` lays serpentines
+      on the net's straight tracks (outside the BGA courtyards given with `--avoid`), clear of other
+      copper by the given clearances, and keeps the lock.
    2. **Autoroute the rest with Freerouting**, locally, in batches: GPIO, buses, general passive
       connections. A net in the step-1 list or with any locked copper is never given to the autorouter,
       not even to reroute around a stuck net.
    3. **Clean up.** `tools/route_cleanup.py` does the mechanical part on unlocked copper (merges collinear
-      pieces, removes dangling stubs and single-layer vias, every change checked against connectivity)
+      pieces, removes dangling stubs, duplicate tracks and single-layer vias, every change checked against
+      connectivity and the saved board checked again)
       and lists what needs judgement with coordinates: acute and right angles, short jogs, nets with too
       many vias. The person then spends 15 to 30 minutes on that list and the board's look, then DRC.
 

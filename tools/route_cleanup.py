@@ -9,7 +9,8 @@ connectivity (the count of unconnected items must not rise; a batch that raises 
 until the offending change is found and left out):
 
 1. merges collinear touching segments of one net, layer and width where nothing else meets the joint;
-2. removes dangling stubs (a track end that touches nothing), repeatedly, so a dead branch goes whole;
+2. removes dangling stubs (a track end that touches nothing), repeatedly, so a dead branch goes whole, and
+   tracks lying wholly on another track of their net and layer (duplicates and overlaps);
 3. removes vias that join copper on one layer only (every track and pad at the via on the same layer,
    no zone of the net on another).
 
@@ -66,6 +67,15 @@ def key(p):
     return (round(p.x / TOL), round(p.y / TOL))
 
 
+def seg_dist(t, pt):
+    """distance from pt to the centreline of track t"""
+    a, b = t.GetStart(), t.GetEnd()
+    dx, dy = b.x - a.x, b.y - a.y
+    ll = dx * dx + dy * dy
+    u = 0.0 if ll == 0 else max(0.0, min(1.0, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / ll))
+    return math.hypot(a.x + u * dx - pt.x, a.y + u * dy - pt.y)
+
+
 def tracks(board):
     return [t for t in board.GetTracks() if t.GetClass() == "PCB_TRACK" and live(t)]
 
@@ -112,15 +122,13 @@ class Index:
         skip = {uid(s) for s in skip}
         if any(uid(t) not in skip for t in self.ends.get((key(pt), layer, net), ())):
             return True
-        # a track ending on the middle of another (a T-junction, common in autorouter output)
+        # a track ending on the middle of another (a T-junction, common in autorouter output); strictly
+        # inside its copper: a stub whose free end lies exactly on the edge of the next segment's end (a
+        # 0.05 mm jog at half a 0.10 mm width) touches nothing but that segment
         for t in self.segs.get((layer, net), ()):
             if uid(t) in skip:
                 continue
-            a, b = t.GetStart(), t.GetEnd()
-            dx, dy = b.x - a.x, b.y - a.y
-            ll = dx * dx + dy * dy
-            u = 0.0 if ll == 0 else max(0.0, min(1.0, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / ll))
-            if math.hypot(a.x + u * dx - pt.x, a.y + u * dy - pt.y) <= t.GetWidth() / 2:
+            if seg_dist(t, pt) < t.GetWidth() / 2:
                 return True
         for v in self.vias.get(net, ()):
             if uid(v) not in skip and v.IsOnLayer(layer) and (v.GetPosition() - pt).EuclideanNorm() <= v.GetWidth(layer) / 2:
@@ -185,13 +193,34 @@ def merge_pass(board, base):
 
 
 def stub_pass(board, base):
-    ix, changes = Index(board), []
-    for t in tracks(board):
-        if t.IsLocked():
+    """dangling tracks, peeled back until nothing dangles (a dead branch goes whole in one pass, not one segment
+    per round), and tracks covered by another"""
+    ix = Index(board)
+    gone = {}                           # uid -> track, removed so far in this pass
+    work = [t for t in tracks(board) if not t.IsLocked()]
+    while work:                         # a removal puts the other unlocked tracks of its net and layer back
+        t = work.pop()
+        if uid(t) in gone:
             continue
-        if any(not ix.others(p, t.GetLayer(), t.GetNetname(), skip=(t,)) for p in (t.GetStart(), t.GetEnd())):
-            changes.append((lambda t=t: detach(t), lambda t=t: attach(t)))
+        skip = list(gone.values()) + [t]
+        if (any(not ix.others(p, t.GetLayer(), t.GetNetname(), skip=skip) for p in (t.GetStart(), t.GetEnd()))
+                or covered(ix, t, gone)):
+            gone[uid(t)] = t
+            work += [o for o in ix.segs.get((t.GetLayer(), t.GetNetname()), ())
+                     if not o.IsLocked() and uid(o) not in gone]
+    changes = [(lambda t=t: detach(t), lambda t=t: attach(t)) for t in gone.values()]
     return apply_checked(board, base, changes)
+
+
+def covered(ix, t, gone):
+    """t lies wholly on another track of its net and layer, at least as wide (a duplicate, or an overlap a router
+    left behind). Of two exact duplicates only the first found goes."""
+    for o in ix.segs.get((t.GetLayer(), t.GetNetname()), ()):
+        if uid(o) == uid(t) or uid(o) in gone or o.GetWidth() < t.GetWidth():
+            continue
+        if all(seg_dist(o, p) <= TOL for p in (t.GetStart(), t.GetEnd())):
+            return True
+    return False
 
 
 def via_pass(board, base):
@@ -206,11 +235,7 @@ def via_pass(board, base):
         for layer in v.GetLayerSet().CuStack():
             r = v.GetWidth(layer) / 2
             for t in ix.segs.get((layer, net), ()):
-                a, b = t.GetStart(), t.GetEnd()
-                dx, dy = b.x - a.x, b.y - a.y
-                ll = dx * dx + dy * dy
-                u = 0.0 if ll == 0 else max(0.0, min(1.0, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / ll))
-                if math.hypot(a.x + u * dx - pt.x, a.y + u * dy - pt.y) <= r + t.GetWidth() / 2:
+                if seg_dist(t, pt) <= r + t.GetWidth() / 2:
                     layers.add(layer)
                     break
         for p in ix.pads.get(net, ()):
