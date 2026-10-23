@@ -40,6 +40,11 @@
   (two 0.09 mm tracks with ends 0.07 mm apart count as connected). A checker that joins only at shared end
   points or T-junctions disagrees with KiCad there, and a cleanup checked by KiCad's count alone can leave
   such a pinched joint behind (it did, removing both copies of a duplicated jog). *measured, same*
+- **A connectivity count cannot protect copper of nets that are still open.** Removing a fan-out via of a
+  net not yet routed (a via in a ball pad, a dog-bone) leaves the unconnected count unchanged, the net
+  being open before and after. A cleanup must only remove "single-layer" vias on nets that are complete;
+  one that did not took out 186 fan-out vias, and KiCad's DRC lists such vias as dangling until their
+  routes arrive, which is not debris. *measured, same*
 - **A track joins a via where it reaches the via's pad, not only at the centre.** Routers end tracks
   off-centre (a via dropped into a passive's pad, an end 0.03 mm short). Test track-to-via contact by
   distance to the segment, not by matching end coordinates. *measured, same*

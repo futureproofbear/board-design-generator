@@ -203,6 +203,11 @@ def stub_pass(board, base):
         if uid(t) in gone:
             continue
         skip = list(gone.values()) + [t]
+        # never strand locked copper: a track that a locked track ends on stays (taking it away left the locked
+        # pieces of a person's route dangling)
+        if any(o.IsLocked() for p in (t.GetStart(), t.GetEnd())
+               for o in ix.ends.get((key(p), t.GetLayer(), t.GetNetname()), ())):
+            continue
         if (any(not ix.others(p, t.GetLayer(), t.GetNetname(), skip=skip) for p in (t.GetStart(), t.GetEnd()))
                 or covered(ix, t, gone)):
             gone[uid(t)] = t
@@ -223,8 +228,51 @@ def covered(ix, t, gone):
     return False
 
 
+def net_complete(ix, net):
+    """every pad of the net joined by its copper (tracks, vias, zones), joints as KiCad counts them"""
+    pads = ix.pads.get(net, [])
+    segs = [t for (L, n), ts in ix.segs.items() if n == net for t in ts]
+    vs = ix.vias.get(net, [])
+    zs = ix.zones.get(net, [])
+    items = [("p", p) for p in pads] + [("t", t) for t in segs] + [("v", v) for v in vs] + [("z", z) for z in zs]
+    par = list(range(len(items)))
+
+    def find(i):
+        while par[i] != i:
+            par[i] = par[par[i]]
+            i = par[i]
+        return i
+
+    def anchors(kind, it):
+        if kind == "t":
+            return [(it.GetLayer(), it.GetStart()), (it.GetLayer(), it.GetEnd())]
+        if kind == "v":
+            return [(L, it.GetPosition()) for L in it.GetLayerSet().CuStack()]
+        if kind == "p":
+            return [(L, it.GetPosition()) for L in it.GetLayerSet().CuStack()]
+        return []
+
+    def touches(kind, it, layer, pt):
+        if not it.IsOnLayer(layer):
+            return False
+        if kind == "t":
+            return it.GetLayer() == layer and seg_dist(it, pt) < it.GetWidth() / 2
+        if kind == "v":
+            return (it.GetPosition() - pt).EuclideanNorm() <= it.GetWidth(layer) / 2
+        if kind == "p":
+            return it.HitTest(pt)
+        return it.HitTestFilledArea(layer, pt)
+    for i, (ki, a) in enumerate(items):
+        for layer, pt in anchors(ki, a):
+            for j, (kj, c) in enumerate(items):
+                if j != i and find(i) != find(j) and touches(kj, c, layer, pt):
+                    par[find(i)] = find(j)
+    return len({find(i) for i, (k, _) in enumerate(items) if k == "p"}) <= 1
+
+
 def via_pass(board, base):
     ix, changes = Index(board), []
+    complete = {}
     for v in vias(board):
         if v.IsLocked():
             continue
@@ -243,7 +291,13 @@ def via_pass(board, base):
                 layers |= set(p.GetLayerSet().CuStack())
         zl = {l for z in ix.zones.get(net, ()) for l in z.GetLayerSet().CuStack() if z.HitTestFilledArea(l, pt)}
         if len(layers) == 1 and not (zl - layers):
-            changes.append((lambda v=v: detach(v), lambda v=v: attach(v)))
+            # a via on a net not yet fully routed may be its fan-out waiting for a route (a via in a ball pad, a
+            # dog-bone): it serves one layer only until the route arrives. Removing such vias (it did: 186 on one
+            # board) passes the connectivity check, the net being open before and after
+            if net not in complete:
+                complete[net] = net_complete(ix, net)
+            if complete[net]:
+                changes.append((lambda v=v: detach(v), lambda v=v: attach(v)))
     return apply_checked(board, base, changes)
 
 
