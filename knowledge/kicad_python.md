@@ -23,7 +23,15 @@
   the same geometry. Key items by `item.m_Uuid.AsString()`. Getting this wrong made a cleanup tool see
   every track as touching itself (no stub ever removed) and detach the same vias in every round.
   *measured, KiCad 10, 2026-10*
-- **To try removing an item, clear its net instead of `Remove()`** (`SetNetCode(0)`: connectivity stops
-  counting it; restore the net code to undo). Delete for real only at the end, through fresh wrappers
+- **To try removing an item, move it far off the board and clear its net, instead of `Remove()`**; move it
+  back and restore the net to undo. Clearing the net alone is not enough: `BuildConnectivity()` still
+  joins the item to the copper it touches, so a via whose removal opens a net goes unnoticed (it did, in a
+  cleanup run: the in-session count held, the reloaded board had one more open net). Moving it alone
+  leaves an isolated item of the net that counts as unconnected. Keep the offset inside KiCad's 32-bit
+  nanometre range (1 m is fine, 10 m overflows). Delete for real only at the end, through fresh wrappers
   found by UUID, then save, reload, refill the zones and save again: the stored zone fill keeps the
-  clearance holes of deleted vias, and a track ending there reads as dangling. *measured, same*
+  clearance holes of deleted vias, and a track ending there reads as dangling. Then compare the reloaded
+  board's unconnected count with the input's. *measured, KiCad 10, 2026-10*
+- **A track joins a via where it reaches the via's pad, not only at the centre.** Routers end tracks
+  off-centre (a via dropped into a passive's pad, an end 0.03 mm short). Test track-to-via contact by
+  distance to the segment, not by matching end coordinates. *measured, same*

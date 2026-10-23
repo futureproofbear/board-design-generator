@@ -29,11 +29,14 @@ import pcbnew
 
 TOL = pcbnew.FromMM(0.001)
 # Items are never removed while checking: after Remove() the pcbnew board object stops working (KiCad 10,
-# knowledge/kicad_python.md). A candidate is detached instead -- its net cleared, so connectivity no longer
-# counts it -- and restored if the check fails; the detached items are deleted at the end, then the board
-# is saved and loaded again. Items are keyed by KiCad's UUID: pcbnew returns a new Python wrapper for the
-# same item on every GetTracks(), so id() of a wrapper identifies nothing between calls.
+# knowledge/kicad_python.md). A candidate is detached instead and restored if the check fails; the detached
+# items are deleted at the end, then the board is saved and loaded again. Detaching moves the item far off
+# the board and clears its net: clearing the net alone is not enough, KiCad's connectivity still joins the
+# item to the copper it touches (a removed via went unnoticed that way), and moving it alone leaves an
+# isolated item of the net that counts as unconnected. Items are keyed by KiCad's UUID: pcbnew returns a new
+# Python wrapper for the same item on every GetTracks(), so id() of a wrapper identifies nothing between calls.
 DETACHED = {}           # uuid -> original net code
+AWAY = pcbnew.VECTOR2I(pcbnew.FromMM(1000), 0)       # KiCad coordinates are 32-bit nanometres (+-2.1 m)
 
 
 def uid(item):
@@ -43,9 +46,11 @@ def uid(item):
 def detach(item):
     DETACHED[uid(item)] = item.GetNetCode()
     item.SetNetCode(0)
+    item.Move(AWAY)
 
 
 def attach(item):
+    item.Move(pcbnew.VECTOR2I(-AWAY.x, -AWAY.y))
     item.SetNetCode(DETACHED.pop(uid(item)))
 
 
@@ -196,9 +201,18 @@ def via_pass(board, base):
             continue
         net, pt = v.GetNetname(), v.GetPosition()
         layers = set()
-        for (k, layer, n) in ((key(pt), l, net) for l in v.GetLayerSet().CuStack()):
-            if ix.ends.get((k, layer, n)):
-                layers.add(layer)
+        # a track joins the via where it reaches the via's pad, not only at its exact centre: routers end
+        # tracks off-centre (a via in a passive's pad, a track ending 0.03 mm short)
+        for layer in v.GetLayerSet().CuStack():
+            r = v.GetWidth(layer) / 2
+            for t in ix.segs.get((layer, net), ()):
+                a, b = t.GetStart(), t.GetEnd()
+                dx, dy = b.x - a.x, b.y - a.y
+                ll = dx * dx + dy * dy
+                u = 0.0 if ll == 0 else max(0.0, min(1.0, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / ll))
+                if math.hypot(a.x + u * dx - pt.x, a.y + u * dy - pt.y) <= r + t.GetWidth() / 2:
+                    layers.add(layer)
+                    break
         for p in ix.pads.get(net, ()):
             if p.HitTest(pt):
                 layers |= set(p.GetLayerSet().CuStack())
@@ -295,6 +309,9 @@ def main():
         fh.write("\n".join(lines) + "\n")
     print(lines[2])
     print("review items: %s -> %s" % (counts, rep))
+    if check > base:
+        sys.exit("WARNING: the saved board has %d more unconnected items than the input; do not use it"
+                 % (check - base))
 
 
 if __name__ == "__main__":
