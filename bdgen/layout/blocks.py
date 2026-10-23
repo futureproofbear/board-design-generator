@@ -104,6 +104,7 @@ class BlockPlan:
         return max(self.bga_via_radius_mm + self.bga_via_clearance_mm,
                    self.bga_via_drill_mm / 2 + self.bga_hole_clearance_mm) + 0.01
     bga_field_step_mm: float = 0.2     # search step for parts placed in a ball field off the via grid
+    bga_via_in_pad: tuple = ()         # BGAs whose vias sit in the ball pads (filled and capped), not on dog-bones
 
     def validate(self, design) -> list:
         """Problems with the plan itself, as messages (empty when it is usable)."""
@@ -482,7 +483,8 @@ class _Placer:
 
     def bga_sites(self, bga) -> tuple:
         """({(x, y): net} fan-out via sites of a placed BGA, its ball field Box, its pitch): one site half a
-        pitch diagonally outward of each ball on a net (away from the footprint origin, the BGA's centre)."""
+        pitch diagonally outward of each ball on a net (away from the footprint origin, the BGA's centre), or the
+        ball itself for a BGA in plan.bga_via_in_pad."""
         p = self.placed[bga]
         nets = self.pin_nets(bga)
         pts = {num: geo.transform(pd.x, pd.y, p.x, p.y, p.rotation, p.flipped)
@@ -494,6 +496,9 @@ class _Placer:
         for num, (x, y) in pts.items():
             n = nets.get(num)
             if not n:
+                continue
+            if bga in self.plan.bga_via_in_pad:          # via in the ball pad
+                sites[(round(x, 3), round(y, 3))] = n
                 continue
             sx, sy = (1 if x >= p.x else -1), (1 if y >= p.y else -1)
             sites[(round(x + sx * pitch / 2, 3), round(y + sy * pitch / 2, 3))] = n

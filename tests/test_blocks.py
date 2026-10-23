@@ -174,3 +174,20 @@ def test_decoupling_under_a_bga_keeps_the_via_sites_free():
     layout2, _ = place_blocks(_bga_board(), plan2, Board(25, 25))
     plan2.blocks["soc_b"].under_bga = ("U1",)
     assert bga_site_conflicts(d, ctx, plan2, layout2.placements)["U1"]
+
+
+def test_decoupling_under_a_via_in_pad_bga_keeps_the_ball_vias_free():
+    from bdgen.layout.blocks import bga_site_conflicts
+    from bdgen.layout.model import LayoutContext
+    d = _bga_board()
+    plan = BlockPlan({"soc": Block("soc", Box(5, 5, 20, 20), main="U1", support_block="soc_b"),
+                      "soc_b": Block("soc_b", Box(5, 5, 20, 20), side=BOTTOM, under_bga=("U1",))},
+                     bga_via_in_pad=("U1",), bga_via_radius_mm=0.175, bga_via_clearance_mm=0.09,
+                     bga_via_drill_mm=0.15, bga_hole_clearance_mm=0.19)
+    layout, rep = place_blocks(d, plan, Board(25, 25))
+    ctx = LayoutContext(d, Board(25, 25))
+    assert not rep.unplaced
+    assert bga_site_conflicts(d, ctx, plan, layout.placements) == {"U1": []}
+    # a cap on the grid has a pad centred on a ball (via-in-pad site), not between balls
+    on = [r for r in d.instances if r.startswith("C") and layout.placements[r].note == "via grid"]
+    assert on
