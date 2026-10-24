@@ -41,3 +41,24 @@
   blocks (and keepouts for routing corridors) and re-running the placement, which takes seconds.
 - **Height classes matter for stacked boards**: record part heights and check them against the keep-in
   height per side.
+- **A line's protection parts go at the connector pins, in a room along the pin field.** ESD, filters and
+  terminations of a connector were placed in a room beside the connector instead of along its pins; they
+  ended 17-27 mm from their pins, on both sides of it, with the transceivers in a third place, and the
+  differential pairs through them could not be routed. A narrow room right along the pin field (the side
+  facing the transceivers, on the other side of the board from the connector body) put each within a few
+  mm of its pins. Count the room: ten SOT-23 need about 35 mm of strip, more than the pins of one 25-way
+  connector span. *measured, a private design, 2026-10*
+- **A through-hole part closes only its holes on the other side, not its courtyard.** Marking the whole
+  courtyard of a through-hole connector on the other side left no room under it for the line ESD; the body
+  is on one side and the other side between the pins is usable. *measured, same*
+- **Swap identical parts afterwards (`swap_twins`).** Parts placed one by one, each nearest its target, take
+  each other's spots: ten identical ESD parts along a connector ended under the wrong pins. Exchanging
+  identical parts (same footprint, block and side) when that brings both nearer their connector pins fixes
+  it without changing what is occupied. Limit it to parts on lines to a connector: applied to every
+  identical part it traded each part's own target (the pin it serves) away, and slightly worsened the
+  board-wide support-part distances; never under a BGA, where a pad may sit on a via site of its own net.
+  *measured, same*
+- **A room moved or resized ripples through the rest of the placement.** Parts of other blocks move with
+  it (placement order, freed space); after a placement change, carry routed copper over only where the
+  parts stayed (`transplant`-style: keep the old copper of parts that did not move, the new fan-out of the
+  ones that did) and pin the parts of finished routes to their old places. *measured, same*

@@ -141,6 +141,7 @@ class BlockReport:
     unassigned: list = field(default_factory=list)    # refs that belong to no block
     pin_distance: dict = field(default_factory=dict)  # support ref -> (owner, pin, mm pad to pin)
     owners_balanced: dict = field(default_factory=dict)  # ref -> owner given here (shared-rail parts)
+    twin_swaps: int = 0                                # identical parts exchanged afterwards (swap_twins)
 
     def summary(self) -> dict:
         d = sorted(v[2] for v in self.pin_distance.values())
@@ -398,16 +399,15 @@ class _Placer:
         crt = Box(ox + b.x0, oy + b.y0, ox + b.x1, oy + b.y1)
         self.grid.mark(side, crt)
         other = BOTTOM if side == TOP else TOP
-        if not self.ctx.geom[ref].smd_only:              # through-hole: both sides
-            self.grid.mark(other, crt)
-        else:
-            # every hole goes through the board: the plastic pegs of a surface-mount connector, the hole of
-            # a standoff (non-plated, so smd_only above says nothing about them) close the other side too
-            for pd in self.ctx.geom[ref].pads:
-                if pd.through:
-                    cx, cy = geo.transform(pd.x, pd.y, ox, oy, rot, side == BOTTOM)
-                    r = max(pd.drill, min(pd.w, pd.h)) / 2 + self.plan.clearance_mm
-                    self.grid.mark(other, Box(cx - r, cy - r, cx + r, cy + r))
+        # every hole goes through the board and closes the other side around it: the pins of a through-hole
+        # part, the plastic pegs of a surface-mount connector, the hole of a standoff. Only the holes: the body
+        # is on this side, and the other side under it is free (the line ESD of a connector goes there; marking
+        # the whole courtyard of a through-hole connector left no room for it)
+        for pd in self.ctx.geom[ref].pads:
+            if pd.through:
+                cx, cy = geo.transform(pd.x, pd.y, ox, oy, rot, side == BOTTOM)
+                r = max(pd.drill, max(pd.w, pd.h)) / 2 + self.plan.clearance_mm
+                self.grid.mark(other, Box(cx - r, cy - r, cx + r, cy + r))
         self.placed[ref] = Placement(ref, ox, oy, float(rot), side, locked=locked, note=note)
         self.crt[ref] = crt
 
@@ -724,6 +724,76 @@ class _Placer:
         return [r for r in overflow if r not in unplaced], unplaced, too_small
 
 
+def swap_twins(design, ctx: LayoutContext, placed: dict, member: dict, crt: dict = None, skip_blocks=()) -> int:
+    """Exchange the places of identical parts on lines to a connector (same footprint, same block, same side)
+    wherever that shortens the way from each to its connector pins.  Parts are placed one by one, each at the
+    free spot nearest its target, so a part placed early can take the spot another one needed (ten identical ESD parts along a
+    connector, each ending up under someone else's pins); identical parts swap without changing what is
+    occupied.  Cost of a part at a place: per signal net (ground and rails left out), the distance from its pad
+    on that net to the nearest pad of the net on a connector, or on any other part where no connector is on it.  Returns the number of swaps."""
+    def pad_xy(ref, pl, pin):
+        pad = ctx.pads[ref].get(pin)
+        return geo.transform(pad.x, pad.y, pl.x, pl.y, pl.rotation, pl.flipped) if pad is not None else None
+
+    nets = {}
+    for ref in placed:
+        # signal nets only: on a rail with dozens of pads the nearest one says nothing about where a part belongs
+        nets[ref] = [(c.pin, n.name) for n in design.nets_on(ref).values()
+                     if not _ground(n.name) and len(n.connections) <= 12 for c in n.connections if c.ref == ref]
+
+    def cost(ref, pl):
+        total = 0.0
+        for pin, net in nets[ref]:
+            me = pad_xy(ref, pl, pin)
+            if me is None:
+                continue
+            conns = [c for c in design.nets[net].connections if c.ref != ref and c.ref in placed]
+            # a net that reaches a connector: the connector's pin (where a line's ESD, filter or termination
+            # belongs), not a pin further in
+            conn = [c for c in conns if _is_connector_ref(design, c.ref)]
+            others = [pad_xy(c.ref, placed[c.ref], c.pin) for c in (conn or conns)]
+            others = [q for q in others if q is not None]
+            if others:
+                total += min(math.hypot(q[0] - me[0], q[1] - me[1]) for q in others)
+        return total
+
+    groups = {}
+    for ref, pl in placed.items():
+        if pl.locked or ref not in member or member[ref] in skip_blocks or pl.note == "via grid" or not nets[ref]:
+            continue
+        # only parts on a line to a connector (ESD, filters, terminations): elsewhere the placer's own target, the
+        # pin the part serves, is the better measure and a swap would trade it away
+        if not any(_is_connector_ref(design, c.ref) for _, n in nets[ref] for c in design.nets[n].connections
+                   if c.ref != ref):
+            continue
+        inst = design.instances[ref]
+        key = (member[ref], pl.side, inst.footprint or inst.part.footprint)
+        groups.setdefault(key, []).append(ref)
+    swaps = 0
+    for refs in groups.values():
+        if len(refs) < 2:
+            continue
+        improved = True
+        while improved:
+            improved = False
+            for i in range(len(refs)):
+                for j in range(i + 1, len(refs)):
+                    a, b = refs[i], refs[j]
+                    pa, pb = placed[a], placed[b]
+                    now = cost(a, pa) + cost(b, pb)
+                    na = Placement(a, pb.x, pb.y, pb.rotation, pb.side, note=pb.note)
+                    nb = Placement(b, pa.x, pa.y, pa.rotation, pa.side, note=pa.note)
+                    placed[a], placed[b] = na, nb
+                    if cost(a, na) + cost(b, nb) < now - 0.05:
+                        swaps += 1
+                        improved = True
+                        if crt is not None and a in crt and b in crt:
+                            crt[a], crt[b] = crt[b], crt[a]
+                    else:
+                        placed[a], placed[b] = pa, pb
+    return swaps
+
+
 def place_blocks(design, plan: BlockPlan, board: Board, ctx: LayoutContext = None) -> tuple:
     """Place a design into a declared floorplan.  Returns (Layout, BlockReport).
 
@@ -762,6 +832,10 @@ def place_blocks(design, plan: BlockPlan, board: Board, ctx: LayoutContext = Non
         if not (pl.try_place(r, TOP, whole, tgt, outside_except="") or pl.try_place(r, TOP, whole, tgt)
                 or pl.try_place(r, BOTTOM, whole, tgt)):
             rep.unplaced.append(r)
+
+    # not under the BGAs: there a pad may sit on a fan-out via site of its own net, which its twin's net is not
+    rep.twin_swaps = swap_twins(design, ctx, pl.placed, member, pl.crt,
+                                skip_blocks={n for n, b in plan.blocks.items() if b.under_bga})
 
     for name, blk in plan.blocks.items():
         refs = [r for r, b in member.items() if b == name]

@@ -191,3 +191,29 @@ def test_decoupling_under_a_via_in_pad_bga_keeps_the_ball_vias_free():
     # a cap on the grid has a pad centred on a ball (via-in-pad site), not between balls
     on = [r for r in d.instances if r.startswith("C") and layout.placements[r].note == "via grid"]
     assert on
+
+
+def test_identical_parts_on_connector_lines_swap_to_their_own_pins():
+    """Two identical resistors on two connector lines, each placed at the other's pin: swap_twins exchanges
+    them; a part on no connector line is left alone."""
+    from bdgen.layout.blocks import swap_twins
+    from bdgen.layout.model import LayoutContext, Placement
+    b = BoardBuilder("t", standard_library())
+    b.rail("V3", 3.3, kind="input")
+    b.place("conn_header_2x10", ref="J1")
+    b.wire("LINE_A", ("J1", "1"))
+    b.wire("LINE_B", ("J1", "19"))
+    ra = b.resistor("100", "LINE_A", "V3").ref
+    rb = b.resistor("100", "LINE_B", "V3").ref
+    d = b.build()
+    ctx = LayoutContext(d, Board(60, 40))
+    j1 = Placement("J1", 30.0, 20.0, 0.0, TOP, locked=True)
+    pads = {pin: ctx.pads["J1"][pin] for pin in ("1", "19")}
+    pa = (j1.x + pads["1"].x, j1.y + pads["1"].y)
+    pb = (j1.x + pads["19"].x, j1.y + pads["19"].y)
+    placed = {"J1": j1,
+              ra: Placement(ra, pb[0], pb[1] - 4.0, 0.0, TOP),      # each at the other's pin
+              rb: Placement(rb, pa[0], pa[1] - 4.0, 0.0, TOP)}
+    n = swap_twins(d, ctx, placed, {ra: "e", rb: "e"})
+    assert n == 1
+    assert abs(placed[ra].x - (pa[0])) < 1e-6 and abs(placed[rb].x - (pb[0])) < 1e-6
