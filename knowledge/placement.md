@@ -62,3 +62,8 @@
   it (placement order, freed space); after a placement change, carry routed copper over only where the
   parts stayed (`transplant`-style: keep the old copper of parts that did not move, the new fan-out of the
   ones that did) and pin the parts of finished routes to their old places. *measured, same*
+- **Series parts in a signal path go right after the IC, whatever the block's order.** AC coupling capacitors of
+  a SerDes link sat between two ICs, had no owner, aimed at their block's centre and, in the largest-first
+  order, were placed 156th; they ended 20 mm from the PHY's pins at the far end of the block. A two-terminal
+  part with both ends on signal nets now aims at the block main part's pin on a net they share and is placed
+  before everything but the actives, in every order. *measured, a private design, 2026-10*

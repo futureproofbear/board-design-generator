@@ -247,8 +247,8 @@ def _ohms(value: str):
 
 
 def priority(design, ref: str) -> int:
-    """0 active, 1 inductors and ESD, 2 power-stage parts, 3 capacitors, 4 other, 5 pull-ups and
-    terminations, 6 test points."""
+    """0 active, 1 inductors, ESD and series parts in a signal path, 2 power-stage parts, 3 capacitors,
+    4 other, 5 pull-ups and terminations, 6 test points."""
     p = _prefix(ref)
     inst = design.instances[ref]
     if _active(ref):
@@ -271,6 +271,10 @@ def priority(design, ref: str) -> int:
                     return 2
     if p == "R" and (_ohms(inst.value) or 1e9) <= 1.0:
         return 2                                  # current-sense shunt
+    if p in ("C", "R") and len(nets) == 2 and all(not n.is_power and not _ground(n.name) for n in nets.values()):
+        # in series in a signal path (AC coupling, series termination): placed right after the IC, before the
+        # decoupling fills the pins' surroundings (AC caps of a SerDes link ended at the far end of their block)
+        return 1
     if p == "C":
         return 3
     if p == "TP":
@@ -636,14 +640,19 @@ class _Placer:
         if order == "prio":
             rest.sort(key=lambda r: (priority(self.d, r), self.ctx.keepout[r].area, r))
         else:
-            rest.sort(key=lambda r: (-self.ctx.keepout[r].area, r))
+            # largest first, but the parts that must sit at their pin (series parts in a signal path, inductors,
+            # ESD: priority 1) before all others in every order (placed by size, a SerDes link's AC caps came
+            # 156th in their block, with the room at the PHY's pins long taken)
+            rest.sort(key=lambda r: (priority(self.d, r) > 1, -self.ctx.keepout[r].area, r))
         main_xy = self.centre(blk.main) if blk.main in self.placed else None
         targets = {}
         for r in rest:
             if tmode == "fill" and not blk.under_bga:
                 targets[r] = base
             else:
-                own = _owner(self.d, r)
+                # no owner (a part between two ICs, an AC coupling capacitor): the block's main part's pin on a
+                # net they share, not the main part's centre (SerDes AC caps ended at the far end of their block)
+                own = _owner(self.d, r) or blk.main
                 targets[r] = self.pin_target(r, own) or (self.centre(own) if own in self.placed else None) \
                     or main_xy or base
         if blk.under_bga:
