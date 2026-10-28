@@ -101,6 +101,48 @@ def test_keepout_is_respected():
         assert p.x > 9.0                                   # nothing in the left half
 
 
+def test_anchor_point_holds_the_main_part():
+    d = _sensors(1)
+    plan = BlockPlan({"s1": Block("s1", Box(0, 0, 30, 10), main="U1", anchor=(22.0, 5.0))})
+    assert not plan.validate(d)
+    layout, rep = place_blocks(d, plan, Board(30, 10))
+    p = layout.placements["U1"]
+    assert abs(p.x - 22.0) < 0.3 and abs(p.y - 5.0) < 0.3
+    assert not rep.overflow and not rep.unplaced
+    bad = BlockPlan({"s1": Block("s1", Box(0, 0, 30, 10), main="U1", anchor=(40.0, 5.0))})
+    assert any("anchor point" in m for m in bad.validate(d))
+    assert plan_from_dict({"blocks": {"s1": {"box_mm": [0, 0, 30, 10], "main": "U1",
+                                             "anchor": [22, 5]}}}).blocks["s1"].anchor == (22.0, 5.0)
+
+
+def test_ac_caps_of_a_pair_sit_together():
+    """the two AC capacitors of a differential pair go side by side, even when the IC's P and N pins are
+    apart (aimed at their own pins they land at opposite ends of the package)"""
+    from bdgen.model import Design, Instance, Part, Pin, PinType
+    so8 = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+    names = {"1": "TXP", "8": "TXN", "4": "GND", "5": "VDD"}
+    ic = Part(key="ic", mpn="IC", footprint=so8,
+              pins=[Pin(str(i), names.get(str(i), "NC%d" % i), PinType.BIDIR) for i in range(1, 9)])
+    cap = Part(key="C", mpn="C", footprint="Capacitor_SMD:C_0402_1005Metric",
+               pins=[Pin("1", "~", PinType.PASSIVE), Pin("2", "~", PinType.PASSIVE)])
+    d = Design("pair")
+    d.add_instance(Instance("U1", ic, footprint=so8))
+    d.add_instance(Instance("U2", ic, footprint=so8))
+    d.connect("TXP", ("U1", "1"))
+    d.connect("TXN", ("U1", "8"))
+    d.connect("TXP_C", ("U2", "1"))
+    d.connect("TXN_C", ("U2", "8"))
+    for ref, a, b in (("C1", "TXP", "TXP_C"), ("C2", "TXN", "TXN_C")):
+        d.add_instance(Instance(ref, cap, value="100nF", footprint=cap.footprint))
+        d.connect(a, (ref, "1"))
+        d.connect(b, (ref, "2"))
+    plan = BlockPlan({"b": Block("b", Box(0, 0, 30, 20), main="U1", refs=("U2", "C1", "C2"), anchor=(8.0, 10.0))})
+    layout, rep = place_blocks(d, plan, Board(30, 20))
+    c1, c2 = layout.placements["C1"], layout.placements["C2"]
+    assert not rep.unplaced
+    assert ((c1.x - c2.x) ** 2 + (c1.y - c2.y) ** 2) ** 0.5 < 2.0
+
+
 def test_plan_errors_are_refused():
     d = _sensors(1)
     with pytest.raises(ValueError):

@@ -67,3 +67,12 @@
   order, were placed 156th; they ended 20 mm from the PHY's pins at the far end of the block. A two-terminal
   part with both ends on signal nets now aims at the block main part's pin on a net they share and is placed
   before everything but the actives, in every order. *measured, a private design, 2026-10*
+- **The two series parts of a differential pair go together.** Aimed each at its own pin, the AC capacitors of
+  a SerDes link ended 11 mm apart once the IC's surroundings had filled up (decoupling, the ring kept free
+  around the IC), and the pair router could not leave them as a pair. The second of the two now aims at the
+  first, placed right after it: 1.2 mm apart. *measured, a private design, 2026-10*
+- **Give the main part a point when the floorplan decides where it goes.** A block's compass anchors put an
+  Ethernet PHY at the north end of its block, under a buck regulator's QFN on the other side; both escaped
+  through the same through-via sites (1 free site for 32 pins, measured on the routed board). An (x, y) anchor
+  in the gap between the other side's ICs gave the PHY 28 sites and the regulator 25. Check the other side
+  before choosing a block's anchor: fine-pitch ICs back to back share one via field. *measured, same*

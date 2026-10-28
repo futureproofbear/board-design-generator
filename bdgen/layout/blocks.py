@@ -61,7 +61,9 @@ class Block:
     box: Box                          # board millimetres, y down
     side: str = TOP
     main: str = ""                    # the block's main part, placed first at the anchor
-    anchor: str = "c"                 # c n s e w nw ne sw se: where in the block the main part sits
+    anchor: str = "c"                 # c n s e w nw ne sw se: where in the block the main part sits; or an
+                                      # (x, y) point, kept by every retry strategy (a floorplan decision, e.g.
+                                      # a gap between the parts on the other side)
     refs: tuple = ()                  # further declared members
     rotation: float = None            # the main part's rotation; None tries 0 and 90
     support_block: str = ""           # where this block's small support parts go (a block on the other side)
@@ -112,8 +114,11 @@ class BlockPlan:
         for b in self.blocks.values():
             if b.side not in (TOP, BOTTOM):
                 out.append("block %s: side %r (top or bottom)" % (b.name, b.side))
-            if b.anchor not in ANCHORS:
-                out.append("block %s: anchor %r (one of %s)" % (b.name, b.anchor, " ".join(ANCHORS)))
+            if isinstance(b.anchor, (tuple, list)):
+                if len(b.anchor) != 2 or not b.box.contains(Box(b.anchor[0], b.anchor[1], b.anchor[0], b.anchor[1])):
+                    out.append("block %s: anchor point %r is not inside the block" % (b.name, tuple(b.anchor)))
+            elif b.anchor not in ANCHORS:
+                out.append("block %s: anchor %r (one of %s, or an (x, y) point)" % (b.name, b.anchor, " ".join(ANCHORS)))
             if b.box.w <= 0 or b.box.h <= 0:
                 out.append("block %s: empty box" % b.name)
             for r in ((b.main,) if b.main else ()) + tuple(b.refs):
@@ -377,7 +382,24 @@ def _window_free(arr, i0, i1, j0, j1, w, h, inf):
     return tot == 0
 
 
-def _anchor_point(box: Box, a: str) -> tuple:
+def _mates_together(refs, mate) -> list:
+    """refs in their order, each pair mate moved to right after the first of the two"""
+    out, seen = [], set()
+    for r in refs:
+        if r in seen:
+            continue
+        out.append(r)
+        seen.add(r)
+        m = mate.get(r)
+        if m in refs and m not in seen:
+            out.append(m)
+            seen.add(m)
+    return out
+
+
+def _anchor_point(box: Box, a) -> tuple:
+    if isinstance(a, (tuple, list)):
+        return float(a[0]), float(a[1])
     cx, cy = (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
     return {"c": (cx, cy), "n": (cx, box.y0), "s": (cx, box.y1), "e": (box.x1, cy), "w": (box.x0, cy),
             "nw": (box.x0, box.y0), "ne": (box.x1, box.y0), "sw": (box.x0, box.y1),
@@ -471,6 +493,25 @@ class _Placer:
         return xy
 
     # ------------------------------------------------------------------ decoupling on a BGA's via grid
+    def pair_mates(self, refs) -> dict:
+        """{ref: mate} for the series parts of a differential pair among refs (two-terminal C or R in a signal
+        path, priority 1): the part on the P net and the part on its N net."""
+        if not hasattr(self, "_pairs"):
+            from bdgen.layout.critical import pairs
+            self._pairs = pairs(list(self.d.nets))
+        series = [r for r in refs if _prefix(r) in ("C", "R") and priority(self.d, r) == 1]
+        by_net = {}
+        for r in series:
+            for n in self.d.nets_on(r).values():
+                by_net.setdefault(n.name, []).append(r)
+        out = {}
+        for r in series:
+            for n in self.d.nets_on(r).values():
+                for s in by_net.get(self._pairs.get(n.name), ()):
+                    if s != r and _prefix(s) == _prefix(r):
+                        out.setdefault(r, s)
+        return {r: s for r, s in out.items() if out.get(s) == r}
+
     def pin_nets(self, ref) -> dict:
         return {c.pin: n.name for n in self.d.nets_on(ref).values() for c in n.connections if c.ref == ref}
 
@@ -618,7 +659,8 @@ class _Placer:
     # one block, one strategy
     def place_block(self, blk: Block, todo, strat) -> tuple:
         anchor, order, tmode, rots = strat
-        base = _anchor_point(blk.box, blk.anchor if anchor == "own" else anchor)
+        point = isinstance(blk.anchor, (tuple, list))     # a declared point holds in every strategy
+        base = _anchor_point(blk.box, blk.anchor if anchor == "own" or point else anchor)
         fails, main_failed = [], False
         actives = [r for r in todo if _active(r)]
         actives.sort(key=lambda r: (r != blk.main, -self.ctx.keepout[r].area if order == "big" else 0, r))
@@ -657,8 +699,15 @@ class _Placer:
                     or main_xy or base
         if blk.under_bga:
             rest = self.via_grid(blk, rest, targets)
+        mate = self.pair_mates(rest)
+        rest = _mates_together(rest, mate)
         for r in rest:
             tgt = targets[r]
+            if r in mate and mate[r] in self.placed:
+                # the other half of a differential pair's series parts goes beside its mate, not at its own pin:
+                # aimed at their own pins, a SerDes link's two AC caps ended 11 mm apart once the IC's surroundings
+                # filled up, and the pair cannot leave them together
+                tgt = self.centre(mate[r])
             ok = (self.try_place(r, blk.side, blk.box, tgt, rots=rots[:1])
                   or self.try_place(r, blk.side, blk.box, tgt, rots=rots[1:])) if tmode == "fill" \
                 else self.try_place(r, blk.side, blk.box, tgt)
@@ -1009,7 +1058,8 @@ def plan_from_dict(doc: dict) -> BlockPlan:
             raise ValueError("block %s: unknown key(s) %s" % (name, ", ".join(bad)))
         x0, y0, x1, y1 = (float(v) for v in b["box_mm"])
         blocks[name] = Block(name, Box(x0, y0, x1, y1), side=b.get("side", TOP), main=b.get("main", ""),
-                             anchor=b.get("anchor", "c"), refs=tuple(b.get("refs", ())),
+                             anchor=(tuple(float(v) for v in b["anchor"]) if isinstance(b.get("anchor"), list)
+                                     else b.get("anchor", "c")), refs=tuple(b.get("refs", ())),
                              rotation=b.get("rotation"), support_block=b.get("support_block", ""),
                              max_height_mm=b.get("max_height_mm"), under_bga=tuple(b.get("under_bga", ())),
                              note=b.get("note", ""))
