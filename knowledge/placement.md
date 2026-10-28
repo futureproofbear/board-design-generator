@@ -76,3 +76,11 @@
   through the same through-via sites (1 free site for 32 pins, measured on the routed board). An (x, y) anchor
   in the gap between the other side's ICs gave the PHY 28 sites and the regulator 25. Check the other side
   before choosing a block's anchor: fine-pitch ICs back to back share one via field. *measured, same*
+- **Keep an escape band around a fine-pitch IC (`escape_ring_mm`, per block or per plan).** Placed each at
+  the pin it serves, a QFN's decoupling and strap parts took every via site beside its pad rows; the PHY's pairs
+  found no via. A band of 0.6 mm around the courtyard, free of every other part on its side, gave its pairs their
+  vias. Set it per block: board-wide it pushed 45 parts out of their blocks. *measured, a private design, 2026-10*
+- **The other side's pads block through vias whatever their pitch.** A QFN placed under a 1.27 mm SOIC on the
+  other side lost the via sites under the SOIC's pin row and the tracks leaving it; "no fine-pitch IC back to
+  back" is not enough. Score a main IC's position by the via sites left beside its pins, on the real board.
+  *measured, same*

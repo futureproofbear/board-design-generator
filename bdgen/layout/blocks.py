@@ -69,6 +69,7 @@ class Block:
     support_block: str = ""           # where this block's small support parts go (a block on the other side)
     max_height_mm: float = None       # a low-profile block (under a card, a shield)
     under_bga: tuple = ()             # BGAs on the other side whose fan-out via sites this block keeps free
+    escape_ring_mm: float = None      # this block's escape band around its fine-pitch ICs (None: the plan's)
     note: str = ""
 
 
@@ -88,6 +89,8 @@ class BlockPlan:
     holes: list = field(default_factory=list)    # (x, y, radius) mounting holes, both sides
     clearance_mm: float = 0.25        # courtyard to courtyard
     ic_clearance_mm: float = 1.0      # ring kept free around an active part when placing the next one
+    escape_ring_mm: float = 0.0       # band around a fine-pitch IC's courtyard kept free of every other part on
+                                      # its side, for its pins' escape vias (0: off)
     edge_margin_mm: float = 0.5       # courtyard to board edge (fixed parts excepted)
     grid_mm: float = 0.05
     support_max_area_mm2: float = 2.5  # support parts this small may go to a support block (0402, 0603)
@@ -424,6 +427,11 @@ class _Placer:
         b = self.local(ref, side, rot)
         crt = Box(ox + b.x0, oy + b.y0, ox + b.x1, oy + b.y1)
         self.grid.mark(side, crt)
+        ring = getattr(self, "ring", self.plan.escape_ring_mm)
+        if ring and ring > 0 and _active(ref) and self.fine_pitch(ref):
+            # the band where its pins' escape vias go: nothing else on this side, its own decoupling included (placed
+            # at the pins, the caps took every via site beside the pad row and a QFN's pairs could not leave it)
+            self.grid.mark(side, crt.grow(ring))
         other = BOTTOM if side == TOP else TOP
         # every hole goes through the board and closes the other side around it: the pins of a through-hole
         # part, the plastic pegs of a surface-mount connector, the hole of a standoff. Only the holes: the body
@@ -436,6 +444,18 @@ class _Placer:
                 self.grid.mark(other, Box(cx - r, cy - r, cx + r, cy + r))
         self.placed[ref] = Placement(ref, ox, oy, float(rot), side, locked=locked, note=note)
         self.crt[ref] = crt
+
+    def fine_pitch(self, ref) -> bool:
+        """an SMD package with 8 pads or more at 0.65 mm pitch or less (QFN, SON, TSSOP; not a BGA, whose
+        fan-out is handled under it)"""
+        pads = [pd for pd in self.ctx.geom[ref].pads if not pd.through]
+        if len(pads) < 8 or len(pads) > 200:
+            return False
+        steps = []
+        for axis in (0, 1):
+            vals = sorted({round(pd.x if axis == 0 else pd.y, 3) for pd in pads})
+            steps += [b - a for a, b in zip(vals, vals[1:]) if b - a > 0.05]
+        return bool(steps) and min(steps) <= 0.65 + 1e-6
 
     def unplace(self, refs) -> None:
         for r in refs:
@@ -662,6 +682,7 @@ class _Placer:
         point = isinstance(blk.anchor, (tuple, list))     # a declared point holds in every strategy
         base = _anchor_point(blk.box, blk.anchor if anchor == "own" or point else anchor)
         fails, main_failed = [], False
+        self.ring = self.plan.escape_ring_mm if blk.escape_ring_mm is None else blk.escape_ring_mm
         actives = [r for r in todo if _active(r)]
         actives.sort(key=lambda r: (r != blk.main, -self.ctx.keepout[r].area if order == "big" else 0, r))
         for r in actives:
@@ -1032,7 +1053,7 @@ def bga_site_conflicts(design, ctx: LayoutContext, plan: BlockPlan, placements: 
 # ---------------------------------------------------------------------------- plan from data
 
 _BLOCK_KEYS = ("box_mm", "side", "main", "anchor", "refs", "rotation", "support_block", "max_height_mm",
-               "under_bga", "note")
+               "under_bga", "escape_ring_mm", "note")
 
 
 def plan_from_dict(doc: dict) -> BlockPlan:
@@ -1062,6 +1083,7 @@ def plan_from_dict(doc: dict) -> BlockPlan:
                                      else b.get("anchor", "c")), refs=tuple(b.get("refs", ())),
                              rotation=b.get("rotation"), support_block=b.get("support_block", ""),
                              max_height_mm=b.get("max_height_mm"), under_bga=tuple(b.get("under_bga", ())),
+                             escape_ring_mm=b.get("escape_ring_mm"),
                              note=b.get("note", ""))
     keepouts = []
     for k in doc.get("keepouts") or ():

@@ -143,6 +143,54 @@ def test_ac_caps_of_a_pair_sit_together():
     assert ((c1.x - c2.x) ** 2 + (c1.y - c2.y) ** 2) ** 0.5 < 2.0
 
 
+def _qfn_with_caps(ncaps=6):
+    from bdgen.model import Design, Instance, Part, Pin, PinType
+    fp = "Package_DFN_QFN:QFN-24-1EP_4x4mm_P0.5mm_EP2.6x2.6mm"
+    names = {str(i): ("VDD" if i % 4 == 0 else "IO%d" % i) for i in range(1, 25)}
+    names["25"] = "GND"
+    ic = Part(key="qfn", mpn="QFN", footprint=fp,
+              pins=[Pin(n, v, PinType.POWER_IN if v == "VDD" else PinType.BIDIR) for n, v in names.items()])
+    cap = Part(key="C", mpn="C", footprint="Capacitor_SMD:C_0402_1005Metric",
+               pins=[Pin("1", "~", PinType.PASSIVE), Pin("2", "~", PinType.PASSIVE)])
+    d = Design("qfn")
+    d.add_instance(Instance("U1", ic, footprint=fp))
+    for n, v in names.items():
+        d.connect(v, ("U1", n))
+    d.nets["VDD"].is_power = True
+    for k in range(1, ncaps + 1):
+        d.add_instance(Instance("C%d" % k, cap, value="100nF", footprint=cap.footprint, attributes={"decouples": "U1"}))
+        d.connect("VDD", ("C%d" % k, "1"))
+        d.connect("GND", ("C%d" % k, "2"))
+    return d
+
+
+def test_escape_ring_keeps_a_fine_pitch_ic_clear():
+    from bdgen.layout import geometry as geo
+    from bdgen.layout.model import LayoutContext
+
+    def nearest(ring, block_ring=None):
+        d = _qfn_with_caps()
+        plan = BlockPlan({"b": Block("b", Box(0, 0, 20, 20), main="U1", anchor=(10.0, 10.0),
+                                     escape_ring_mm=block_ring)}, escape_ring_mm=ring)
+        layout, rep = place_blocks(d, plan, Board(20, 20))
+        assert not rep.unplaced
+        ctx = LayoutContext(d, Board(20, 20))
+        box = lambda r: geo.rotated_box(ctx.keepout[r], layout.placements[r].x, layout.placements[r].y,
+                                        layout.placements[r].rotation, layout.placements[r].flipped)
+        u = box("U1")
+        gap = []
+        for r in layout.placements:
+            if r.startswith("C"):
+                c = box(r)
+                gap.append(max(c.x0 - u.x1, u.x0 - c.x1, c.y0 - u.y1, u.y0 - c.y1))
+        return min(gap)
+
+    assert nearest(0.0) < 0.6                  # without the band the caps sit against the package
+    assert nearest(0.6) >= 0.6 - 0.06          # with it they keep out of the escape band (grid 0.05 mm)
+    assert nearest(0.0, block_ring=0.6) >= 0.6 - 0.06     # set for the one block only
+    assert nearest(0.6, block_ring=0.0) < 0.6
+
+
 def test_plan_errors_are_refused():
     d = _sensors(1)
     with pytest.raises(ValueError):
