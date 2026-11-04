@@ -2,7 +2,7 @@
 
 The last few hundred open connections of a dense, partly hand-routed board, after the critical nets are
 routed and locked and an autorouter has done what it can. Learned on a private 14-layer BGA design,
-2026-10/11, going from 310 to 150 open connections with no new DRC findings.
+2026-10/11, going from 310 to 147 open connections with no new DRC findings.
 
 ## Find out why each connection is open before routing it
 
@@ -60,6 +60,23 @@ straight site had no path within 3 mm at all. *measured, 2026-11*
   rails but left two signals open that it could not route again (net gain one); the same pass with only
   plane and rail tracks movable was the better result. *measured, 2026-11*
 
+## Signals across a supply pour
+
+- **A track across a pour can cut it in two, and the open count barely shows it.** On a layer shared by
+  slow signals and supply pours, four signal runs (two from earlier routing, two grown in maze-router
+  passes allowed onto that layer) cut two supplies' pours between the regulator and its loads. Each split
+  added one open connection, among about 150; the board total even fell over the same passes. Moving the
+  four runs to other layers rejoined both pours (islands of one supply with a via in them 7 -> 5, its
+  opens 2 -> 1; the other's opens 3 -> 1) and routed three of the four again; the fourth found no path off
+  that layer and went back on it on a path that leaves the pour whole. *measured, a private design, 2026-11*
+- **Count a pour's islands, not only the opens.** Merge the fills of all zones of the net on the layer
+  first (adjacent zones of one net are separate polygons: 40 "islands" unmerged, 7 merged), then count
+  the islands that hold a via or pad of the net. A router allowed across a pour checks that count before
+  and after its pass and takes up again the new copper of a net that raised it.
+- **A connectivity bridge is not a feed.** Rejoining a split pour with a thin track and a few small vias
+  makes the net count as connected, but a whole rail's current then flows through them. Take the
+  splitting track off the layer instead.
+
 ## Cleanup after a pass
 
 - **Removing dangling copper exposes the next piece of a chain.** One cleanup round takes off the dangling
@@ -85,6 +102,8 @@ Every pass runs on a copy. Write the result to the board the person edits only w
 - the editor is closed (no KiCad process) and there is no lock file next to the project;
 - the board's hash is the one recorded at the last write (the person has not saved in between);
 - the copy's DRC against the base shows no new findings of any kind, and the open count fell;
+- no net has more open connections than in the base (a total that falls can hide a supply that got worse),
+  and no supply pour has more islands with a via or pad (above);
 - no pair or transceiver track changed length (a per-net length diff);
 - copper of other nets next to the high-speed routes has not grown beyond a set amount.
 

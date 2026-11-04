@@ -10,6 +10,9 @@
   pass. *measured, KiCad 10, 2026-11*
 - **`GetBoardEdgesBoundingBox()` includes the outline's line width**, and edge-cuts circles inside the
   outline (mounting holes) are board edge for the copper-to-edge rule. *measured, KiCad 10, 2026-11*
+- **Zone fills are per zone.** To find a net's copper islands on a layer, `BooleanAdd` the
+  `GetFilledPolysList(layer)` of every zone of the net on that layer, then take the outlines (with their
+  holes); counted per zone, adjacent zones of one net read as separate islands. *measured, KiCad 10, 2026-11*
 - **The editor's lock file** `~<project>.kicad_pro.lck` next to the project means the board is open. Check
   for it and for a running KiCad before writing a board a person edits, and compare the board's hash with
   the one recorded at the last write. *observed*
