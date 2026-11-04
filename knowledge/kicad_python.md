@@ -4,6 +4,15 @@
 - **After `board.Delete()` / `Remove()`, save and reload** before further edits. The SWIG board object can
   be left inconsistent; calls such as getting nets, the bounding box or outlines then fail.
   *measured, KiCad 10, 2026-10*
+- **Reloading in the same process is not always enough.** After `Remove()` of items held in Python, a later
+  walk of `GetTracks()` failed ("SwigPyObject has no attribute Cast"), even on a board loaded fresh in the
+  same process. A tool that edits in passes (one net after another) is safer as one child process per
+  pass. *measured, KiCad 10, 2026-11*
+- **`GetBoardEdgesBoundingBox()` includes the outline's line width**, and edge-cuts circles inside the
+  outline (mounting holes) are board edge for the copper-to-edge rule. *measured, KiCad 10, 2026-11*
+- **The editor's lock file** `~<project>.kicad_pro.lck` next to the project means the board is open. Check
+  for it and for a running KiCad before writing a board a person edits, and compare the board's hash with
+  the one recorded at the last write. *observed*
 - **Use `board.FindNet(name)`**, not `GetNetsByName()`, which failed after deletions. *measured*
 - **KiCad items compare equal by geometry.** `list.remove(track)` can remove a different track with the same
   shape; keep and compare items by identity (`id()` or a dict keyed by the Python object) when taking

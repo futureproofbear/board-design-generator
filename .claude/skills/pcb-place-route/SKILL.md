@@ -35,6 +35,13 @@ test points on rails.
 2. Freerouting, locally, in batches, on the rest only: never a step-1 net, never a net with locked copper.
 3. `tools/route_cleanup.py BOARD.kicad_pcb` (KiCad's Python): mechanical cleanup on unlocked copper,
    connectivity checked; then hand the person its review list (angles, jogs, via-heavy nets).
+4. The connections still open (knowledge/routing_completion.md): sort them by kind (pairs, transceivers,
+   plane nets, rails, signals) and by escape state (does each end's copper reach a via?) before routing.
+   Then prune redundant plane ties, fan out the stuck ends with small vias, maze-route the slow nets with
+   rip-up, take up what dangles, and verify every pass on a copy: no new DRC findings, the open count down
+   per net, no pair or transceiver track changed. Leave pairs to the pair router or the person. Write to
+   the person's board only with the editor closed, no lock file, and the board's hash unchanged since the
+   last write.
 
 ## The optimiser pipeline (optional: refining inside blocks, research)
 

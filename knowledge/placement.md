@@ -84,3 +84,7 @@
   other side lost the via sites under the SOIC's pin row and the tracks leaving it; "no fine-pitch IC back to
   back" is not enough. Score a main IC's position by the via sites left beside its pins, on the real board.
   *measured, same*
+- **Give passives on long single-ended nets a via site per pin.** A row of 0402 pull-downs at 1.2 mm pitch on
+  the bottom, between a connector and a logic part, left four of six pins with no via site within 1.2 mm, and
+  their nets (a bundle to a connector 40 mm away) stayed open. A pull-up or pull-down may sit anywhere on its
+  net: put it where the net has room to escape. *measured, a private design, 2026-11*

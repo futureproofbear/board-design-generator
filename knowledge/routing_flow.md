@@ -17,6 +17,10 @@
 - **Locked copper is the hand-over between person and autorouter.** Anything a person routed and locked
   must never be reopened by the autorouter, including by a "reroute the neighbours of a stuck net"
   option. Exclude nets with any locked copper, not only locked items. *observed, same*
+- **The autorouter does not finish a dense board.** What is left after it (a few hundred connections on a
+  14-layer BGA board) needs its own passes, in order: prune redundant plane ties, fan out the stuck pins,
+  maze-route with rip-up, take up the dangling leftovers, verify. See
+  [routing_completion.md](routing_completion.md). *measured, a private design, 2026-11*
 - **Clean up by script only what is plainly redundant**, on unlocked copper, and check every change
   against KiCad's connectivity; leave angles and via choices to the person, with a list and coordinates.
   *observed, same*
