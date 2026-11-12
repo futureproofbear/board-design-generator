@@ -99,6 +99,8 @@ parts library ─► circuit (Python) ─► checks ─► schematic, netlist, B
       connectivity and the saved board checked again)
       and lists what needs judgement with coordinates: acute and right angles, short jogs, nets with too
       many vias. The person then spends 15 to 30 minutes on that list and the board's look, then DRC.
+      Single fixes from the command line (move a part, add a via with its tie, remove a track) go through
+      `tools/board_edit.py`, which reloads the saved board and checks the net of every item it added.
 
 ## Learnings and skills
 

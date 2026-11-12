@@ -17,6 +17,18 @@
   for it and for a running KiCad before writing a board a person edits, and compare the board's hash with
   the one recorded at the last write. *observed*
 - **Use `board.FindNet(name)`**, not `GetNetsByName()`, which failed after deletions. *measured*
+  Matching names through `GetNetsByName().values()` is not safe either: the net object taken from that
+  map gave a new via the wrong net (a regulator's power-good net instead of an address line). Collect the
+  full name as a `str`, take the object with `FindNet(full_name)`, and assert its name after
+  `SetNet()`. *measured, KiCad 10, 2026-11*
+- **A via saved without copper of its own net gets another net on reload.** When the file is loaded, a
+  via that touches no track or pad of its net takes the net of the copper it sits in (a zone, another
+  net's track). Add a via together with its connecting track in the same save, never one first and the
+  other in a later pass. Then reload the saved file and check the net of every via and track the run
+  added, and stop if one changed. `tools/board_edit.py` does this. *measured, KiCad 10, 2026-11*
+- **Wrap every KiCad Python call in a timeout** (`timeout 120 python.exe ...`), the process-list query
+  that checks the editor is closed included: a script that hits an assert, or a `tasklist` without a
+  filter, has hung a session for minutes. *measured, 2026-11*
 - **KiCad items compare equal by geometry.** `list.remove(track)` can remove a different track with the same
   shape; keep and compare items by identity (`id()` or a dict keyed by the Python object) when taking
   routes up and putting them back. *measured*

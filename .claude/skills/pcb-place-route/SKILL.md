@@ -41,7 +41,10 @@ test points on rails.
    rip-up, take up what dangles, and verify every pass on a copy: no new DRC findings, the open count down
    per net, no pair or transceiver track changed. Leave pairs to the pair router or the person. Write to
    the person's board only with the editor closed, no lock file, and the board's hash unchanged since the
-   last write.
+   last write. Make single hand-style fixes (a via and its tie, a moved capacitor) with
+   `tools/board_edit.py`: it adds each via with its track and reloads the result to check the nets.
+   Supply and decoupling ties: check the islands of every pour the tie crosses, and of VTT, that every
+   termination pad is on one island (knowledge/ddr4_routing.md).
 
 ## The optimiser pipeline (optional: refining inside blocks, research)
 

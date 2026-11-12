@@ -70,6 +70,28 @@
 - **Respect space a person has cleared.** When the person opens a corridor on a layer for a net, route it
   there on that layer. *observed, same*
 
+## VTT termination and its regulator
+
+- **Put VTT on a wide island at the end of the fly-by**, under or beside the termination resistors, with
+  about one 0.1 µF per four resistors among them. *reference: NXP AN5097, AMD UG863, Intel Agilex 5 EMIF
+  guide*
+- **Check that every VTT pad is on one island.** Fly-by tracks on the same outer layer cut a surface VTT
+  pour into pieces. Each piece needs its own tie (a via into an inner VTT plane), or the resistors on it
+  terminate nothing. The open count shows such a piece as one open among many; list the islands of the
+  VTT net and the pads on each. On a private design, two termination resistors were fenced in by their
+  own bus tracks and one VTT via beside them closed it. *measured, a private design, 2026-11*
+- **Tie the VTT regulator's pins by their role**, not just to the right net:
+  - its power input to the VDDQ plane on its own path, not through the track to the VDDQ reference pin.
+    Load current on the reference track shifts VTT;
+  - its bias supply (about 1 mA) by a thin track; on a plane layer it can split another supply's pour, so
+    put it on a signal layer;
+  - its output to the VTT island by a short, wide loop. The load is the terminations' current (about 8 mA
+    each), so a few tenths of a millimetre is enough.
+  *measured, a private design, 2026-11*
+- **Keep the regulator's vias off the transceiver side.** A via next to a high-speed pair cuts the pair's
+  reference plane with its anti-pads (and may break a separation rule between the pair and DDR4 copper).
+  Route the tie round the other side, even if it is longer. *observed, same*
+
 ## Checks KiCad does not do
 
 Per net: complete or not, layers used, extra vias, length from the controller to each DRAM, fly-by order,

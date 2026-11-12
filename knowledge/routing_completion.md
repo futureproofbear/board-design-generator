@@ -73,6 +73,10 @@ straight site had no path within 3 mm at all. *measured, 2026-11*
   first (adjacent zones of one net are separate polygons: 40 "islands" unmerged, 7 merged), then count
   the islands that hold a via or pad of the net. A router allowed across a pour checks that count before
   and after its pass and takes up again the new copper of a net that raised it.
+- **A supply tie across another supply's pour does the same.** A thin bias track on the power layer cut a
+  regulator's own output pour (one island became two, the smaller piece without a via). Moving the tie to a
+  signal layer left the pour whole. Check the islands of every pour the tie
+  crosses, not only of the tie's net. *measured, a private design, 2026-11*
 - **A connectivity bridge is not a feed.** Rejoining a split pour with a thin track and a few small vias
   makes the net count as connected, but a whole rail's current then flows through them. Take the
   splitting track off the layer instead.
