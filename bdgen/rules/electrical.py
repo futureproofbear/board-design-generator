@@ -282,7 +282,54 @@ class NoConnectDeclarations(Rule):
                         refs=(ref,), pins=(pin,))
 
 
+class ParallelPullups(Rule):
+    """One pull-up per shared line, not one per device on it.
+
+    A wired-AND or open-drain line shared by several devices (power-good,
+    alert, reset, I2C) needs one pull-up to its rail. A schematic generated
+    per device -- a loop over five identical devices, each with its own parts --
+    puts one on the line per device, all in parallel: five pull-ups are a
+    fifth of the value, a sink current five times what was meant, and a weaker
+    low level for every device on the line. *found on a private design,
+    2026-11: five in parallel, caught in review, not by ERC*
+
+    A deliberate split (pull-ups at both ends of a long bus) is a judgement
+    call, hence a warning.
+    """
+
+    id = "erc.parallel_pullup"
+    description = "A signal line has one pull-up (or pull-down) per rail"
+    severity = Severity.WARNING
+
+    def check(self, design, ctx):
+        net_at = {(c.ref, c.pin): n for n in design.nets.values() for c in n.connections}
+        for net in design.nets.values():
+            if is_power_net(design, net):
+                continue
+            by_rail: dict = {}
+            for c in net.connections:
+                inst = design.instances.get(c.ref)
+                if inst is None or inst.dnp or not c.ref.startswith("R")                         or c.ref.startswith("RN") or len(inst.part.pins) != 2:
+                    continue
+                other = next((p.number for p in inst.part.pins if p.number != c.pin), None)
+                far = net_at.get((c.ref, other))
+                if far is not None and far is not net and is_power_net(design, far):
+                    by_rail.setdefault(far.name, []).append(inst)
+            for rail, parts in sorted(by_rail.items()):
+                if len(parts) < 2:
+                    continue
+                refs = tuple(sorted(i.ref for i in parts))
+                yield self.warn(
+                    "net %s has %d resistors in parallel to %s (%s); a shared "
+                    "line needs one" % (net.name, len(parts), rail,
+                                        ", ".join("%s %s" % (i.ref, i.value) for i in
+                                                  sorted(parts, key=lambda i: i.ref))),
+                    refs=refs, nets=(net.name, rail),
+                    fix={"action": "keep_one_pullup", "net": net.name,
+                         "rail": rail, "remove": list(refs[1:])})
+
+
 def rules():
     return [UnconnectedPowerPins(), UnconnectedSignalPins(), NetDrive(),
             DanglingNets(), PowerPinOnSignalNet(), DuplicateRefdes(),
-            PinOnOneNet(), NoConnectDeclarations()]
+            PinOnOneNet(), NoConnectDeclarations(), ParallelPullups()]

@@ -5029,3 +5029,20 @@ def test_a_large_bgas_decoupling_is_moved_to_the_back():
         want = "bottom" if owner == "U1" else "top"
         assert p.side == want, (ref, owner, p.side)
 
+
+
+def test_parallel_pullups_flagged():
+    b, _ = _tiny()
+    for _ in range(3):                    # one per device, as a per-device generator would
+        b.resistor("47k", "PG_ALL", "VDD_3V3")
+    rep = standard_ruleset().run(b.build())
+    hits = [v for v in rep.violations if v.rule == "erc.parallel_pullup"]
+    assert len(hits) == 1 and len(hits[0].refs) == 3
+
+
+def test_single_pullup_not_flagged():
+    b, _ = _tiny()
+    b.resistor("47k", "PG_ALL", "VDD_3V3")
+    b.resistor("10k", "PG_ALL", "GND")    # a pull-down to another rail is not a parallel pull-up
+    rep = standard_ruleset().run(b.build())
+    assert not [v for v in rep.violations if v.rule == "erc.parallel_pullup"]

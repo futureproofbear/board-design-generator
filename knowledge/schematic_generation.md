@@ -26,3 +26,8 @@
   the framework before reading the findings as design errors. *measured, same*
 - **Pass deliberate no-connects across with their reason.** Without them, every spare FPGA ball and
   unused channel shows up as an error and the real ones drown.
+- **A support part generated per device must not land on a shared line once per device.** A loop over five
+  identical devices gave their wired-AND status line five pull-ups in parallel (a fifth of the value). ERC
+  sees nothing wrong. Generate shared-line parts outside the loop; the `erc.parallel_pullup` rule flags two or
+  more resistors from one signal net to the same rail. It also found a duplicated pull-up in this
+  framework's own example. *measured, a private design, 2026-11*
