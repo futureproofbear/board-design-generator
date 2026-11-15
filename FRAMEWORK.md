@@ -101,6 +101,9 @@ parts library ─► circuit (Python) ─► checks ─► schematic, netlist, B
       many vias. The person then spends 15 to 30 minutes on that list and the board's look, then DRC.
       Single fixes from the command line (move a part, add a via with its tie, remove a track) go through
       `tools/board_edit.py`, which reloads the saved board and checks the net of every item it added.
+      For pins with no way out: `tools/via_site.py` (what blocks a via, where one fits),
+      `tools/fit_part.py` (where a part fits, each pad clear of other nets) and `tools/part_remove.py`
+      (remove a part and list the copper that only served it).
 
 ## Learnings and skills
 

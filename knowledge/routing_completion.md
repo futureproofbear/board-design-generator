@@ -27,6 +27,36 @@ routed and locked and an autorouter has done what it can. Learned on a private 1
   walled in at the BGA's edge on every layer, while the connector end reached most of the board.
   *measured, 2026-11*
 
+- **Name the blocker at the site before choosing a fix.** `tools/via_site.py BOARD NET X,Y` lists what
+  blocks a via there, by layer: another part's pad, a hole, locked copper, movable copper, the edge (a
+  pour of another net refills and is listed apart). With `--search R` it lists the nearest clear sites and
+  the nearest sites blocked by movable copper only, with what would have to move. Each blocked pin in a
+  dense power area of a private design got its fix from that one list. *measured, 2026-11*
+- **A pin under a large pad on the other side cannot take a signal via.** Two setting resistors on the
+  bottom of a private design sat under a regulator's exposed pad and a large ground pad on the top; every
+  via site at their pins hit the pad. No routing fixes that: move the part (below). *measured, 2026-11*
+
+## Boxed-in pins: the order of fixes
+
+For a pin with no via site and no path on its own layer, try in this order, each on a copy and checked
+with DRC, and keep the first that closes the pin without a new finding. On a private design this order
+took a dense power area from 37 to 26 open connections. *measured, 2026-11*
+
+1. **The small via** (0.35/0.15 mm where the rules allow it), at the nearest site `via_site.py` finds.
+   Shrink a via of the net that is in the way with `board_edit.py viasize:...`.
+2. **Make the pocket bigger.** When two vias must share one gap, look at what runs through it, not at the
+   pins: a supply bus or trunk passing through can often move 0.3 mm (`board_edit.py movept:...` moves a
+   via with every track end on it). Moving one bus made room for two vias on a private design, where
+   rerouting the pins had failed. *measured*
+3. **Move the part**, or **flip it to the other side** (`board_edit.py flip:REF:x,y:rot`). A pull-up or a
+   setting resistor can sit anywhere on its net; `tools/fit_part.py BOARD --ref REF --side F|B --win ...`
+   lists the sites where it fits with each pad clear of other nets' copper. One flipped resistor closed a
+   connection that had no via site on its side. *measured*
+4. **Remove the part** if the design allows it (a duplicate pull-up, a dropped option):
+   `tools/part_remove.py` removes it and lists the copper that only served it as `board_edit.py`
+   operations, to read before applying. *measured: four parallel pull-ups removed with their copper, one
+   open connection less, no dangling copper left*
+
 ## Order of the passes
 
 1. **Prune redundant plane-net ties** on the outer layers. Each SMD pad of a plane net keeps its shortest
@@ -90,6 +120,12 @@ straight site had no path within 3 mm at all. *measured, 2026-11*
 - **Simplify maze paths before writing them**: merge collinear cells into segments, or the board fills with
   tiny tracks.
 
+- **Routers and earlier passes leave dead loops and duplicate copies of a run.** A loop that ends at
+  nothing, or two parallel copies of one connection, fills a channel another net needs; a rule set with
+  the dangling-track check turned off does not show them. Look for copper of a net that reaches no pad on
+  one side, and remove a "redundant" copy only when the open count after removing it is unchanged: one
+  that looked redundant on a private design was the only link (the count rose by one). *measured*
+
 ## Board edge and cut-outs
 
 - **Cut-outs inside the outline are board edge too.** Mounting holes drawn as circles on the edge-cuts
@@ -98,6 +134,9 @@ straight site had no path within 3 mm at all. *measured, 2026-11*
 - **The edge bounding box includes the outline's line width** (KiCad's `GetBoardEdgesBoundingBox`). Keep a
   new via's centre a via radius plus the edge clearance plus the line width inside it. An inset that went
   negative for the small via put one 0.45 mm from the edge. *measured*
+
+- **Two thin tracks fit along the edge** where pads start 0.75 mm in: 0.3 mm edge clearance, two 0.1 mm
+  tracks with 0.1 mm gaps. A free channel when the inside is full. *measured, a private design*
 
 ## Verify before writing to the person's board
 
@@ -125,6 +164,17 @@ Record the new hash after the write.
 ## Placement lessons from routing
 
 - **Leave a via site per pin for passives on long single-ended nets**; see [placement.md](placement.md).
+- **Setting parts go at their IC**, and no part goes under another part's exposed pad on the other side;
+  see [placement.md](placement.md).
+
+## Tooling traps
+
+- **A router wrapper that copies its input to its output when it finds no route** leaves a "result" file
+  that looks like success, and a stale one from an earlier run looks the same. Check the run's own success
+  line (or delete the output first), never whether the file exists. Missed twice on a private design.
+  *measured*
+- **Build router masks and run KiCad scripts one at a time.** Several KiCad Python processes building masks
+  of the same board at once deadlocked; one at a time, each with a timeout, did not. *observed, KiCad 10*
 
 ## Reporting
 

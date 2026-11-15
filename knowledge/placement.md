@@ -88,3 +88,11 @@
   the bottom, between a connector and a logic part, left four of six pins with no via site within 1.2 mm, and
   their nets (a bundle to a connector 40 mm away) stayed open. A pull-up or pull-down may sit anywhere on its
   net: put it where the net has room to escape. *measured, a private design, 2026-11*
+- **Setting parts go at their IC's pin.** Current-limit, timer, threshold and feedback-divider resistors
+  placed 10 to 15 mm from their pins, in a group of their own, became most of the open connections of a
+  dense power area on a private design: each cost a bus rerouted or a part moved or flipped. A setting part
+  belongs to its IC's block, next to the pin it sets. *measured, 2026-11*
+- **Nothing on the other side under an exposed pad or a large pad.** The pad's copper takes every via site
+  at the pins below it, so a part placed there can only route on its own layer. Two resistors under a
+  regulator's exposed pad and a large ground pad had to move. Treat the area under such a pad, on the
+  other side, as closed to parts with signal pins. *measured, a private design, 2026-11*

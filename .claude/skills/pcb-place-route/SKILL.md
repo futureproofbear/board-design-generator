@@ -43,6 +43,10 @@ test points on rails.
    the person's board only with the editor closed, no lock file, and the board's hash unchanged since the
    last write. Make single hand-style fixes (a via and its tie, a moved capacitor) with
    `tools/board_edit.py`: it adds each via with its track and reloads the result to check the nets.
+   For a boxed-in pin, follow "Boxed-in pins: the order of fixes" in knowledge/routing_completion.md:
+   `tools/via_site.py` names what blocks the via sites; then the small via, a bigger pocket
+   (`board_edit.py movept`/`viasize`), moving or flipping the part (`tools/fit_part.py`, `board_edit.py
+   flip`), or removing it (`tools/part_remove.py`, which lists the copper left behind as operations).
    Supply and decoupling ties: check the islands of every pour the tie crosses, and of VTT, that every
    termination pad is on one island (knowledge/ddr4_routing.md).
 
