@@ -7,6 +7,11 @@ Run with KiCad's bundled Python (it has pcbnew):
 Operations (coordinates in mm, board frame; NET is the full net name or its last path element):
 
     move:REF:dx,dy              move a footprint by (dx, dy)
+    flip:REF:x,y:rot            put a footprint on the other side, at (x, y) with orientation rot (degrees)
+    movept:NET:LAYER:x,y:x,y    move every track end of NET on LAYER (ALL: any layer) and every via of NET at
+                                the first point (within 0.005 mm) to the second; nudges a via and its tracks
+                                together, or a junction off a clearance hit
+    viasize:NET:x,y:d:drill     change the pad and drill of the via of NET at (x, y)
     rmvia:NET:x,y               remove the via of NET at (x, y) (within 0.02 mm)
     rmtrk:NET:LAYER:x,y:x,y     remove the track of NET on LAYER with those two ends (either direction)
     via:NET:x,y[:d:drill]       add a through via (default 0.35 mm pad, 0.15 mm drill)
@@ -61,6 +66,47 @@ def apply(board, ops):
             dx, dy = pt(a[1])
             fp.Move(pcbnew.VECTOR2I(F(dx), F(dy)))
             print("moved", a[0])
+        elif kind == "flip":
+            fp = next((f for f in board.GetFootprints() if f.GetReference() == a[0]), None)
+            if fp is None:
+                sys.exit(f"no footprint {a[0]}")
+            flip = pcbnew.FLIP_DIRECTION_TOP_BOTTOM if hasattr(pcbnew, "FLIP_DIRECTION_TOP_BOTTOM") else False
+            fp.Flip(fp.GetPosition(), flip)
+            x, y = pt(a[1])
+            fp.SetPosition(pcbnew.VECTOR2I(F(x), F(y)))
+            fp.SetOrientationDegrees(float(a[2]))
+            print("flipped", a[0], "to", "bottom" if fp.IsFlipped() else "top")
+        elif kind == "movept":
+            p, q = pt(a[2]), pt(a[3])
+            to = pcbnew.VECTOR2I(F(q[0]), F(q[1]))
+            n = 0
+            for t in board.GetTracks():
+                if not same_net(t, a[0]):
+                    continue
+                if t.GetClass() == "PCB_VIA":
+                    if near(t.GetPosition(), p, 0.005):
+                        t.SetPosition(to)
+                        n += 1
+                    continue
+                if a[1] != "ALL" and t.GetLayer() != board.GetLayerID(a[1]):
+                    continue
+                if near(t.GetStart(), p, 0.005):
+                    t.SetStart(to)
+                    n += 1
+                if near(t.GetEnd(), p, 0.005):
+                    t.SetEnd(to)
+                    n += 1
+            if not n:
+                sys.exit(f"movept: nothing of {a[0]} at {a[2]}")
+            print("movept", n)
+        elif kind == "viasize":
+            hit = [t for t in board.GetTracks() if t.GetClass() == "PCB_VIA" and same_net(t, a[0])
+                   and near(t.GetPosition(), pt(a[1]))]
+            if len(hit) != 1:
+                sys.exit(f"viasize: {len(hit)} vias of {a[0]} at {a[1]}")
+            hit[0].SetWidth(F(float(a[2])))
+            hit[0].SetDrill(F(float(a[3])))
+            print("viasize", a[1])
         elif kind == "rmvia":
             hit = [t for t in board.GetTracks() if t.GetClass() == "PCB_VIA" and same_net(t, a[0])
                    and near(t.GetPosition(), pt(a[1]))]
@@ -108,9 +154,14 @@ def reload_check(path, ops):
     bad = []
     for op in ops:
         kind, *a = op.split(":")
-        if kind == "via":
+        if kind in ("via", "viasize"):
             p = pt(a[1])
             hit = [t for t in board.GetTracks() if t.GetClass() == "PCB_VIA" and near(t.GetPosition(), p)]
+        elif kind == "movept":
+            p = pt(a[3])
+            hit = [t for t in board.GetTracks()
+                   if near(t.GetPosition() if t.GetClass() == "PCB_VIA" else t.GetStart(), p)
+                   or (t.GetClass() != "PCB_VIA" and near(t.GetEnd(), p))]
         elif kind == "trk":
             p = pt(a[3].split(";")[0])
             hit = [t for t in board.GetTracks() if t.GetClass() == "PCB_TRACK" and near(t.GetStart(), p)]

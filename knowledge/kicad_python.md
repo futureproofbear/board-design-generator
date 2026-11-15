@@ -72,3 +72,15 @@
 - **A track joins a via where it reaches the via's pad, not only at the centre.** Routers end tracks
   off-centre (a via dropped into a passive's pad, an end 0.03 mm short). Test track-to-via contact by
   distance to the segment, not by matching end coordinates. *measured, same*
+- **Read what you need into plain tuples before `Remove()`.** Wrappers of a board's items taken before a
+  footprint was removed crashed the process when used after it, in the same pass. Read positions, nets,
+  widths and fill hits first, remove, save, then work on the tuples (`tools/part_remove.py`). *measured,
+  KiCad 10, 2026-11*
+- **Net names from `GetNetsByName().keys()` are `wxString`**, without `split`: wrap them in `str()`.
+  *measured, same*
+- **`SHAPE_CIRCLE.Collide` takes only a `SEG` from Python.** Test hole-to-hole spacing with plain
+  distances; a pad's effective shape does collide with a circle. *measured, same*
+- **A library footprint must be added to a board before `Flip()`.** *measured, same*
+- **KiCad's dangling-end test is not its connectivity test.** A short jog whose free end reaches back over
+  the next piece of its own run is reported dangling, though the round ends overlap. A cleanup that joins
+  ends by overlap must not count the piece a track already touches at its other end. *measured, same*
