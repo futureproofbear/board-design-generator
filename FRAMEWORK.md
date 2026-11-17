@@ -80,7 +80,7 @@ parts library ─► circuit (Python) ─► checks ─► schematic, netlist, B
    acceptance measures (decoupling loop, oscillator to consumer, regulator to load, port nets, matched
    skew). The optimiser in `bdgen/layout` is an option for refining inside blocks, not the default:
    see `RETROSPECTIVE.md` for why global metrics alone gave electrically wrong placements.
-5. **Routing**, after the scripted fan-out and escape, in three steps. Boards are never sent to cloud
+5. **Routing**, after the scripted fan-out and escape, in three steps and a finish. Boards are never sent to cloud
    routing services.
    1. **Pre-route the critical nets and lock them.** `bdgen.layout.critical.classify()` lists them with a
       reason each: memory buses, differential pairs, clocks (oscillator and crystal nets, clock pins),
@@ -104,6 +104,14 @@ parts library ─► circuit (Python) ─► checks ─► schematic, netlist, B
       For pins with no way out: `tools/via_site.py` (what blocks a via, where one fits),
       `tools/fit_part.py` (where a part fits, each pad clear of other nets) and `tools/part_remove.py`
       (remove a part and list the copper that only served it).
+   4. **Finish and tidy** to the rules for every net (`knowledge/routing_practice.md`): long runs off the
+      outer layers (`tools/move_inside.py`, `tools/restore_runs.py`), exact joints and 45/90-degree runs
+      (`tools/tidy_routes.py`), dead ends by KiCad's DRC (`tools/rm_dangling.py`), loops on signal nets
+      (`tools/prune_loops.py`); measured by `tools/route_audit.py`, `tools/overlap_joints.py` and
+      `tools/pair_together.py`. Teardrops last. Build standard: `knowledge/pcb_standards.md`.
+
+   Late changes to a routed board: `tools/place_new.py` finds spots for new parts with their real
+   footprints, `tools/sync_netlist.py` carries a changed netlist onto the board keeping its copper.
 
 ## Learnings and skills
 

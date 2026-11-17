@@ -84,3 +84,21 @@
 - **KiCad's dangling-end test is not its connectivity test.** A short jog whose free end reaches back over
   the next piece of its own run is reported dangling, though the round ends overlap. A cleanup that joins
   ends by overlap must not count the piece a track already touches at its other end. *measured, same*
+- **Load one library footprint per instance.** A copy made with `pcbnew.FOOTPRINT(lib_fp)` keeps the
+  library footprint's UUIDs, and the copy's pads and graphics came back as bare `SwigPyObject`s that could
+  not be used. Call `FootprintLoad` once per part instead (`tools/place_new.py`, `tools/sync_netlist.py`).
+  *measured, KiCad 10, 2026-11*
+- **`FootprintLoad` after board edits failed in KiCad 10.** Load every library footprint a run needs
+  before the first `Add`, `Remove` or net change, or split the run into two processes (parts first, then
+  nets: `tools/sync_netlist.py --phase`). *measured, KiCad 10, 2026-11*
+- **Build the net map before adding footprints.** `GetNetsByName()` failed after footprints were added in
+  the same session; read it into a dict of `str` names first and add new nets to that dict as you create
+  them. *measured, KiCad 10, 2026-11*
+- **Duplicate UUIDs make DRC reports name the wrong parts.** The JSON report's item descriptions are
+  mapped to board items by UUID; two footprints that share one (a copied footprint, above) are reported
+  under the other's reference. When a DRC finding names a part that is nowhere near its position, look
+  for duplicate UUIDs. *measured, KiCad 10, 2026-11*
+- **A track end inside a pad or a via ring counts as connected for KiCad, not for a strict tool.** KiCad
+  joins by overlap; tools that follow exact end points (chain finders, loop pruning, length measurement
+  pad to pad) see a gap there. Snap ends onto the pad or via centre before running such tools
+  (`tools/tidy_routes.py --passes snap`, check with `tools/overlap_joints.py`). *measured, 2026-11*

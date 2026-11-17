@@ -96,3 +96,21 @@
   at the pins below it, so a part placed there can only route on its own layer. Two resistors under a
   regulator's exposed pad and a large ground pad had to move. Treat the area under such a pad, on the
   other side, as closed to parts with signal pins. *measured, a private design, 2026-11*
+- **Adding signals to a routed design: freeze the pin assignments that exist.** When a pin assigner runs
+  again for a few new signals, give it the as-built pin map as fixed assignments and only the free pins as
+  choices. Run from scratch, every later signal shifts by one pin and the routed board no longer matches
+  the schematic. *measured, a private design, 2026-11*
+- **Adding parts to a routed board: search spots with the real footprint.** Load the library footprint
+  (not a box of its size) and test each spot: pads clear of other parts' pads, vias and holes; courtyard
+  clear of other courtyards on its side; no through-hole or NPTH pad inside the courtyard; inside the edge
+  and clear of mounting holes. Tracks under the new pads may be displaced and routed again, vias and pads
+  may not. `tools/place_new.py` does this, then `tools/sync_netlist.py` carries the netlist over without
+  losing copper. *measured, a private design, 2026-11*
+- **One new BOM line per new part.** When parts are added late, give each new part its own BOM line (or a
+  new reference range) instead of merging it into an existing line: ordered take-lists and pick-and-place
+  files keyed by line then keep every existing reference in its place. *observed, 2026-11*
+- **A mixed-rail open-drain line needs one driver per supply domain.** A line pulled low by circuits on two
+  rails that can be powered separately needs a driver on each rail with Ioff (partial power-down)
+  protection, so that neither side can assert the line, or load it, while it is unpowered. One driver
+  powered from one rail holds the line low or leaks through its input clamps when that rail is off.
+  *reference: logic vendors' Ioff notes; observed in a review, 2026-11*

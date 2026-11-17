@@ -1,0 +1,117 @@
+# Routing practice: where signals run, what a finished route looks like, how to tidy it
+
+Rules for every net once the board is routed, and the scripted clean-up that gets an autorouted or
+maze-routed board there. Learned on a private dense multilayer board with a fine-pitch BGA, 2026-11.
+The checks are `tools/route_audit.py`, `tools/overlap_joints.py`, `tools/pair_together.py`,
+`tools/prune_loops.py --list` and KiCad's DRC.
+
+## Rules for all nets
+
+- **Outer layers carry pads, fan-out and short links only.** A pad to its via (fan-out, up to about 2 mm)
+  and links between neighbouring parts (up to about 5 mm) stay on the outer layers; longer signal runs go
+  on inner layers between ground planes. Exceptions: power, ground, termination rails, and documented hops
+  of a matched bus to terminations on the other side. Why: an inner track between two planes is a stripline
+  (the field is contained, the impedance steady, crosstalk lower, it radiates and picks up less); a
+  microstrip on the outside is not. The outer layers are needed for parts, decoupling ties and rework, and
+  outer copper is exposed to handling and ESD. ECSS-Q-ST-70-12C 7.4.3 says tracks should not be on
+  external layers ([pcb_standards.md](pcb_standards.md)). Check: `route_audit.py --outer F.Cu,B.Cu
+  --outer-max 5` lists every signal run over the limit; KiCad's DRC cannot express a per-layer length
+  limit. Fix: `tools/move_inside.py` (below). *reference: stripline vs microstrip practice; observed*
+- **45 and 90 degree geometry, no grid stair steps.** Runs of segments under 0.1 mm (a maze router's grid
+  drawn as a staircase) and segments at odd angles look unfinished, hide acute corners and confuse every
+  tool that follows track ends. Mitre 90-degree corners where there is room. Check: `route_audit.py`
+  ("tiny segment <0.1", "off-45 angle", "90 corner", "acute corner"). *observed: review practice*
+- **Exact joints.** Every track end lies exactly on a pad, a via, another track's end or another track's
+  centre line. Nothing is joined by overlapping copper only, and nothing dangles. KiCad counts an
+  overlap as connected, so its DRC passes; but the next edit that shortens one piece opens the net with
+  no visible gap, and tools that walk track ends disagree with KiCad there. Check:
+  `tools/overlap_joints.py` (off-centre ends, and nets that split when joined exactly). Fix:
+  `tidy_routes.py --passes snap`. *measured, 2026-11*
+- **No copper loops on signal nets.** A loop is two paths between the same points: an antenna, a stub
+  that reflects, extra length on a matched net, and a channel lost to other nets. Power and ground may
+  mesh. Check: `prune_loops.py BOARD --list --exclude "GND*,+*"`. *observed: review practice*
+- **Pairs that need no impedance still run side by side.** RS-422 lines and Kelvin sense pairs have no
+  gap or impedance rule, so a tidy-up that treats them as single nets drifts them apart and loses their
+  noise rejection. Tidy them as pairs (`tidy_routes.py --loose-pairs`) and check the share of each line
+  within 0.5 mm of its partner (`tools/pair_together.py`). *observed*
+- **A return via next to every layer change of a fast signal.** When a fast signal changes layer, its
+  return current changes reference plane; a ground via (or a pair of them, for a pair) next to the signal
+  via gives it a short path. Plan the sites with the fan-out, they are hard to add later. *reference:
+  high-speed layout practice*
+- **Edge distance.** Keep copper the edge clearance plus half the outline's line width inside the edge,
+  and treat edge-cut circles (mounting holes) as edge too ([routing_completion.md](routing_completion.md)).
+  The tidy and move tools check both.
+- **Teardrops last.** Add teardrops on pads and vias after the routing is final: every later edit has to
+  work around them, and a tidy-up that moves a track end leaves the old teardrop behind. They are needed
+  where the build standard relies on the 90-degree breakout allowance ([pcb_standards.md](pcb_standards.md)).
+  *observed*
+
+## Moving long runs inside
+
+`tools/move_inside.py` takes connected runs of one net on an outer layer, longest first, with exactly
+two ends. An end on a through via or a through-hole pad is already a layer change; an end on an SMD pad
+gets a new via within 2 mm with a short stub. Each candidate inner layer gets a single-layer A* route
+from via to via, kept if it is at most 1.5 times the old run plus 2 mm; then the old run goes. Runs with
+no single-layer route can be lifted for a multi-layer router (`--rip`), and `tools/restore_runs.py` puts
+back what that router does not close, so a run is never left half moved. Length-matched buses, pairs,
+power and runs with more than two ends are left alone. *measured, a private design, 2026-11*
+
+## The clean-up method
+
+`tools/tidy_routes.py` redraws only the track between fixed points, and never moves a pad, a via or a
+junction. Order:
+
+1. `snap`: zero-length and duplicate tracks out; ends that only overlap their net's copper moved onto the
+   pad centre, via, track end or centre line they touch.
+2. `rm_dangling.py` on KiCad's DRC report, repeated until DRC reports nothing dangling.
+3. `pull,chamfer`: each chain between anchors string-pulled into straight, 45/90-degree two-segment or
+   three-segment runs; odd-angle hops squared; 90-degree corners mitred.
+4. `rm_dangling.py` again; `prune_loops.py` on the signal nets that still have loops.
+5. A last `snap`, then DRC, `route_audit.py`, `overlap_joints.py` and the design's length checks against
+   the board before.
+
+Guard rails, each one learned from a failure or a near miss:
+
+- **Keep pads, vias and junctions.** Only the track between anchors is redrawn; an anchor is a pad, a via,
+  a T-junction, a width change or a chain end. The connectivity cannot change that way.
+- **Clear by a margin above the rule.** New runs keep a margin above the rule clearance (for example
+  0.12 mm on a 0.10 mm rule, `--cl` and `--snapcl`); snap moves, which
+  only straighten an existing end, are checked at the rule. A tidy-up that uses the rule exactly leaves
+  copper that the next rule change or fab adjustment turns into findings.
+- **The net's own copper is an obstacle**, except within 0.3 mm of the two anchors the run joins.
+  Without that, a pulled run cuts across another branch of its own net and makes a new loop.
+- **A length budget for matched nets.** A replacement on a length-matched net may change the run by a
+  small step, and the net by a set budget in all (`--matched-step`, `--matched-budget`, defaults 0.1 and
+  0.3 mm); matched nets are not chamfered. Straightening removes length, and the
+  meanders are the length budget. Check with the design's length check afterwards.
+- **Protect impedance pairs.** Pairs get the exact snap fixes only; redrawing one line of a pair alone
+  breaks its coupling. A pair's stair steps need both lines redrawn together, which this tool does not
+  do.
+- **Trim dead ends by DRC, not by a rule of your own.** `rm_dangling.py` removes exactly what KiCad's
+  DRC reports dangling, matched by kind, net, position and length.
+- **Never trust a home-made connectivity test over KiCad's.** Compare the unconnected count and every net's
+  open count before and after each step; a step that opens anything is undone.
+- **High-speed and matched nets keep their distance.** New runs of a matched bus keep the distance the
+  design's rules set from transceiver nets, and the reverse (`--hs`, `--matched`, `--hs-cl`).
+- **No new crossings of a split plane.** On the signal layer next to a split power plane, a new run may
+  not cross the plane's zone edges more often than the run it replaces.
+
+## Lessons
+
+- **A junction test that joins by overlap marks every stair-step corner as a branch.** When the grid step
+  is shorter than the track width, each step's ends overlap the next-but-one piece, so a chain finder that treats
+  "touching" as a junction sees a T at every corner and finds no chains to pull. Anchors must come from
+  exact joints: shared end points, ends on a centre line, pads, vias. *measured, 2026-11*
+- **Deleting by a home-made connectivity rule removed live copper.** A dead-end trim that decided
+  "touches nothing" by its own geometry removed tracks that joined by overlap only, and opened nets that
+  KiCad had counted as routed. The trim now goes by KiCad's DRC report. *measured, 2026-11*
+- **Trimming can leave overlap-only joints.** Removing a dead stub can leave the next piece joined to its
+  neighbour only by overlap. Run the snap pass again after every trim, then `overlap_joints.py`.
+  *measured, 2026-11*
+- **A pruned loop can lengthen a net.** The pruning keeps the shortest path from the source pad to each
+  other pad; when the loop's shorter branch is not on that path (it served a pad already reached), the
+  longer branch stays. Check lengths of matched nets after pruning, and fix the source part per net
+  (`--src-for`) for buses. *measured, 2026-11*
+- **Loops that the pruning cannot trace stay.** A net whose pads are not all reached in the track graph
+  (an overlap-only joint, a pad joined through a zone) is skipped, not pruned: pruning an incomplete graph
+  removes live copper. Snap first, then prune. *observed*

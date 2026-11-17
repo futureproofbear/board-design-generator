@@ -258,6 +258,19 @@ complete on this board.
       enforces the correct number and adds none of its own. Fixing the router
       changes its via lattice and therefore every completion figure in D-044.
 - [ ] **No 3W rule in the router.**
+- [ ] **Pair stair steps are not tidied.** `tools/tidy_routes.py` gives impedance
+      pairs the exact snap fixes only; redrawing a pair's grid steps needs both
+      lines string-pulled together at their gap (knowledge/routing_practice.md).
+- [ ] **The routing-practice checks are not rules.** Outer-layer run length,
+      stair steps, overlap-only joints and loops on signal nets are measured by
+      `tools/route_audit.py`, `tools/overlap_joints.py` and
+      `tools/prune_loops.py --list`, not by the rule engine; wire them into
+      `design-check` with the limits as rule parameters.
+- [ ] **The tidy and move tools have no tests.** Run them on alpha15's routed
+      board in `tests/` (counts before and after, DRC unchanged).
+- [ ] **No teardrop step.** Teardrops are added by hand in KiCad as the last
+      step; a scripted pass would make them part of the flow
+      (knowledge/pcb_standards.md).
 
 ## Missing rules
 
