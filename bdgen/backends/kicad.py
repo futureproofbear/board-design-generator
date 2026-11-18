@@ -239,9 +239,11 @@ def _generated_symbol(part):
     ]
 
 
-def _prop(name, value, x, y, hide=False, size=1.27):
+def _prop(name, value, x, y, hide=False, size=1.27, justify=""):
     S = sexpr.Sym
     eff = [S("effects"), [S("font"), [S("size"), size, size]]]
+    if justify:
+        eff.append([S("justify"), S(justify)])
     if hide:
         eff.append([S("hide"), S("yes")])
     return [S("property"), name, str(value), [S("at"), x, y, 0], eff]
@@ -514,10 +516,37 @@ def _flow(order, columns, col_w, top_y, pin_cache, defs, net_of, *, left,
     col_x = [_snap(left + i * col_w) for i in range(columns)]
     col_y = [_snap(top_y)] * columns
     placed, occ, used, taken = [], {}, 0, 0
+    strip = None                  # open strip: [column, row centre y, parts in it]
+    strip_h = _strip_height()
 
     for inst in order:
         lib_id = defs[inst.part.key][0]
         units = pin_cache[inst.part.key]
+        if _is_strip_unit(units):
+            unit = next(iter(units))
+            pin_pos = units[unit]
+            trial_y = list(col_y)
+            if strip is not None and strip[2] < STRIP_MAX:
+                col, y, k = strip
+            else:
+                col = min(range(columns), key=lambda i: (trial_y[i], i))
+                y = _snap(trial_y[col] + strip_h / 2)
+                k = 0
+                trial_y[col] = _snap(y + strip_h / 2 + 5.08)
+            if height_cap is not None and max(trial_y) > height_cap and taken:
+                break
+            col_y = trial_y
+            strip = [col, y, k + 1]
+            x = _snap(col_x[col] - (STRIP_MAX - 1) * STRIP_PITCH / 2
+                      + k * STRIP_PITCH)
+            placed.append((inst, lib_id, x, y, strip_h, pin_pos, unit, 1))
+            used = max(used, col + 1)
+            mine = net_of.get(inst.ref, {})
+            for num, (px, py, _a) in pin_pos.items():
+                occ[(_snap(x + px), _snap(y - py))] = mine.get(num, "")
+            taken += 1
+            continue
+        strip = None
         trial_y, trial = list(col_y), []
         for unit in sorted(units):
             pin_pos = units[unit]
@@ -544,6 +573,39 @@ def _flow(order, columns, col_w, top_y, pin_cache, defs, net_of, *, left,
     # Charging for all of them made every page of the D-041 hierarchy 1806 mm
     # wide, including the one holding five fiducials and test pads.
     return placed, occ, max(col_y), used, taken
+
+
+#: Compact passives (opt-in).  With the default layout every symbol takes a
+#: whole column slot, ``widest + 2 * GUTTER`` wide, so a 0402 capacitor gets
+#: the same 160-200 mm of paper as the MCU and a page holds about a dozen
+#: parts.  With ``COMPACT_PASSIVES`` on, a single-unit two-pin symbol whose
+#: pins sit top and bottom (Device R, C, L, fuse) is packed side by side with
+#: its neighbours in a row ("strip") of up to ``STRIP_MAX`` parts at
+#: ``STRIP_PITCH``, captions beside the body.  Its labels run vertically, so a
+#: neighbour 15 mm away is clear of them; the row is tall enough for a label of
+#: ``STRIP_LABEL_MM`` above and below.  Consecutive strip parts share a row, so
+#: a divider or an RC filter stays together in the order the design placed it.
+COMPACT_PASSIVES = False
+STRIP_PITCH = 15.24
+STRIP_MAX = 8
+STRIP_LABEL_MM = 25.4
+
+
+def _is_strip_unit(units) -> bool:
+    if not COMPACT_PASSIVES or len(units) != 1:
+        return False
+    pin_pos = next(iter(units.values()))
+    return len(pin_pos) == 2 and all(abs(v[0]) < 0.01 for v in pin_pos.values())
+
+
+def _strip_height() -> float:
+    return _snap(2 * (5.08 + STUB + STRIP_LABEL_MM))
+
+
+def _strip_captions(inst, x, y):
+    """Reference and Value of a strip part: left-justified beside the body."""
+    return ((inst.ref, _snap(x + 2.54), _snap(y - 1.27)),
+            (inst.display_value, _snap(x + 2.54), _snap(y + 1.27)))
 
 
 def _flag_band_height(flag_rails) -> float:
@@ -818,6 +880,14 @@ def _emit_sheet(design, order, defs, net_of, project_name, *,
     # below, because a caption must block labels belonging to symbols placed
     # after it as well as before it.
     for _inst, _lib, _x, _y, _span, _pp, _u, _n in layout:
+        if _is_strip_unit(pin_cache[_inst.part.key]):
+            for _text, _tx, _ty in _strip_captions(_inst, _x, _y):
+                _c = int(len(str(_text or "")) * 1.160 / GRID) + 1
+                for _dy in (-GRID, 0.0, GRID):
+                    for _k in range(0, _c + 1):
+                        label_box.setdefault((_snap(_tx + _k * GRID),
+                                              _snap(_ty + _dy)), "#caption")
+            continue
         _top = _snap(_y - _span / 2)
         for _text, _ty in ((_inst.ref, _snap(_top - 2.54)),
                            (_inst.display_value, _snap(_top - 5.08))):
@@ -853,9 +923,14 @@ def _emit_sheet(design, order, defs, net_of, project_name, *,
                [S("on_board"), S("yes")],
                [S("dnp"), S("yes" if inst.dnp else "no")],
                [S("uuid"), _stable_uuid(design.name, inst.ref, "sym", unit)],
-               _prop("Reference", inst.ref, x, _snap(y - span / 2 - 2.54)),
-               _prop("Value", inst.display_value, x,
-                     _snap(y - span / 2 - 5.08)),
+               *(([_prop("Reference", inst.ref, *_strip_captions(inst, x, y)[0][1:],
+                          justify="left"),
+                   _prop("Value", inst.display_value,
+                         *_strip_captions(inst, x, y)[1][1:], justify="left")])
+                 if _is_strip_unit(pin_cache[inst.part.key]) else
+                 [_prop("Reference", inst.ref, x, _snap(y - span / 2 - 2.54)),
+                  _prop("Value", inst.display_value, x,
+                        _snap(y - span / 2 - 5.08))]),
                _prop("Footprint", inst.footprint or inst.part.footprint or "",
                      x, y, hide=True),
                _prop("Datasheet", inst.part.datasheet or "", x, y, hide=True),
