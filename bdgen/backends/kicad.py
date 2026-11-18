@@ -591,6 +591,65 @@ STRIP_MAX = 8
 STRIP_LABEL_MM = 25.4
 
 
+#: Power symbols (opt-in): nets named here are drawn with the KiCad power
+#: symbol of the same name (``power:GND``) instead of a global label, turned to
+#: point away from the pin.  A power symbol and a global label of one name are
+#: one net in KiCad, so pages may mix them.
+POWER_SYMBOL_NETS = set()
+#: Strip wiring (opt-in, needs COMPACT_PASSIVES): neighbours in a strip whose
+#: pins on the same side carry the same net are joined by a wire, with one
+#: label or power symbol for the run -- a row of decoupling capacitors is drawn
+#: on one rail line and one ground line, as a person would draw it.
+STRIP_WIRES = False
+
+_PWR_ANGLE = {(0, 1): 0, (0, -1): 180, (1, 0): 90, (-1, 0): 270}
+_pwr_count = [0]
+
+
+def _net_marker(S, design, net_name, lx, ly, dx, dy, uid, project_name,
+                inst_path, used_power):
+    """A global label, or a power symbol for a net in POWER_SYMBOL_NETS.
+    Returns ``(node, is_symbol)``."""
+    if net_name in POWER_SYMBOL_NETS:
+        used_power.add(net_name)
+        _pwr_count[0] += 1
+        ref = "#PWR%04d" % _pwr_count[0]
+        return [
+            S("symbol"), [S("lib_id"), "power:" + net_name],
+            [S("at"), lx, ly, _PWR_ANGLE[(dx, dy)]], [S("unit"), 1],
+            [S("exclude_from_sim"), S("no")],
+            [S("in_bom"), S("no")], [S("on_board"), S("yes")],
+            [S("dnp"), S("no")],
+            [S("uuid"), _stable_uuid(design.name, *uid, "pwr")],
+            _prop("Reference", ref, lx, ly, hide=True),
+            _prop("Value", net_name, lx, ly, hide=True),
+            [S("instances"),
+             [S("project"), project_name,
+              [S("path"), inst_path, [S("reference"), ref], [S("unit"), 1]]]],
+        ], True
+    angle = {(-1, 0): 0, (1, 0): 180, (0, 1): 270, (0, -1): 90}[(dx, dy)]
+    return [
+        S("global_label"), net_name,
+        [S("shape"), S("bidirectional")],
+        [S("at"), lx, ly, angle],
+        [S("effects"), [S("font"), [S("size"), 1.27, 1.27]],
+         # KiCad justifies a label at 180 or 270 degrees to the right; a
+         # left-justified downward label is drawn back up over its own pin
+         [S("justify"), S("right" if angle in (180, 270) else "left")]],
+        [S("uuid"), _stable_uuid(design.name, *uid, net_name)],
+        [S("property"), "Intersheetrefs", "${INTERSHEET_REFS}",
+         [S("at"), lx, ly, 0],
+         [S("effects"), [S("font"), [S("size"), 1.27, 1.27]],
+          [S("hide"), S("yes")]]],
+    ], False
+
+
+def _wire(S, design, a, b, *uid):
+    return [S("wire"), [S("pts"), [S("xy"), a[0], a[1]], [S("xy"), b[0], b[1]]],
+            [S("stroke"), [S("width"), 0], [S("type"), S("default")]],
+            [S("uuid"), _stable_uuid(design.name, *uid)]]
+
+
 def _is_strip_unit(units) -> bool:
     if not COMPACT_PASSIVES or len(units) != 1:
         return False
@@ -904,6 +963,71 @@ def _emit_sheet(design, order, defs, net_of, project_name, *,
                     label_box.setdefault((_snap(_x + _k * GRID), _row),
                                          "#caption")
 
+    used_power = set()
+    handled = set()               # (ref, pin) drawn by the strip-run pass
+    if STRIP_WIRES and COMPACT_PASSIVES:
+        rows = {}
+        for entry in layout:
+            if _is_strip_unit(pin_cache[entry[0].part.key]):
+                rows.setdefault(entry[3], []).append(entry)
+        for row_y, members in rows.items():
+            members.sort(key=lambda e: e[2])
+            for side in (1, -1):              # 1: top pins (py > 0), -1: bottom
+                seq = []
+                for e in members:
+                    inst_, _l, ex, ey, _s, pp, _u, _n = e
+                    nums = [n for n, v in pp.items() if (v[1] > 0) == (side > 0)]
+                    if len(nums) != 1:
+                        seq.append(None)
+                        continue
+                    num = nums[0]
+                    net = net_of.get(inst_.ref, {}).get(num)
+                    seq.append((inst_, num, ex, _snap(ey - pp[num][1]), net))
+                i = 0
+                while i < len(seq):
+                    j = i
+                    while (seq[i] and seq[i][4] and j + 1 < len(seq)
+                           and seq[j + 1] and seq[j + 1][4] == seq[i][4]
+                           and abs(seq[j + 1][2] - seq[j][2] - STRIP_PITCH) < 0.01):
+                        j += 1
+                    if j > i:
+                        run = seq[i:j + 1]
+                        net = run[0][4]
+                        dy = -side
+                        bus_y = _snap(run[0][3] + dy * STUB)
+                        for (ri, rn, rx, ry, _n) in run:
+                            out.append(_wire(S, design, (rx, ry), (rx, bus_y),
+                                             ri.ref, rn, "swire"))
+                            handled.add((ri.ref, rn))
+                            for k in range(1, int(round(STUB / GRID)) + 1):
+                                claimed[(rx, _snap(ry + dy * k * GRID))] = net
+                        x0, x1 = run[0][2], run[-1][2]
+                        out.append(_wire(S, design, (x0, bus_y), (x1, bus_y),
+                                         run[0][0].ref, run[0][1], "sbus"))
+                        xx = x0
+                        while xx <= x1 + 0.01:
+                            claimed[(_snap(xx), bus_y)] = net
+                            xx += GRID
+                        for (ri, rn, rx, ry, _n) in run[1:-1]:
+                            out.append([S("junction"), [S("at"), rx, bus_y],
+                                        [S("diameter"), 0],
+                                        [S("color"), 0, 0, 0, 0],
+                                        [S("uuid"), _stable_uuid(design.name, ri.ref,
+                                                                 rn, "junc")]])
+                        # one label or power symbol for the run, at its left end
+                        lx, ly = x0, _snap(bus_y + dy * 2 * GRID)
+                        out.append(_wire(S, design, (x0, bus_y), (lx, ly),
+                                         run[0][0].ref, run[0][1], "slead"))
+                        node, _sym = _net_marker(S, design, net, lx, ly, 0, dy,
+                                                 (run[0][0].ref, run[0][1]),
+                                                 project_name, inst_path,
+                                                 used_power)
+                        (out if _sym else labels).append(node)
+                        label_at[(lx, ly)] = net
+                        for c in _label_cells(lx, ly, 0, dy):
+                            label_box[c] = net
+                    i = j + 1
+
     for inst, lib_id, x, y, span, pin_pos, unit, n_units in layout:
         label = inst.ref if n_units == 1 else "%s (%d/%d)" % (inst.ref, unit,
                                                               n_units)
@@ -952,6 +1076,8 @@ def _emit_sheet(design, order, defs, net_of, project_name, *,
             px, py, pangle = pin_pos[num]
             pin_x, pin_y = _snap(x + px), _snap(y - py)
             net_name = mine.get(num)
+            if (inst.ref, num) in handled:
+                continue
 
             if net_name is None:
                 # Intentionally unconnected.  Stock symbols stack hidden pins,
@@ -980,21 +1106,18 @@ def _emit_sheet(design, order, defs, net_of, project_name, *,
                     [S("stroke"), [S("width"), 0], [S("type"), S("default")]],
                     [S("uuid"), _stable_uuid(design.name, inst.ref, num,
                                              "wire")]])
-            angle = {(-1, 0): 0, (1, 0): 180, (0, 1): 270,
-                     (0, -1): 90}[(dx, dy)]
-            labels.append([
-                S("global_label"), net_name,
-                [S("shape"), S("bidirectional")],
-                [S("at"), lx, ly, angle],
-                [S("effects"), [S("font"), [S("size"), 1.27, 1.27]],
-                 [S("justify"), S("left" if dx >= 0 else "right")]],
-                [S("uuid"), _stable_uuid(design.name, inst.ref, num,
-                                         net_name)],
-                [S("property"), "Intersheetrefs", "${INTERSHEET_REFS}",
-                 [S("at"), lx, ly, 0],
-                 [S("effects"), [S("font"), [S("size"), 1.27, 1.27]],
-                  [S("hide"), S("yes")]]],
-            ])
+            node, _sym = _net_marker(S, design, net_name, lx, ly, dx, dy,
+                                     (inst.ref, num), project_name, inst_path,
+                                     used_power)
+            (out if _sym else labels).append(node)
+
+    for _pn in sorted(used_power):
+        _node = _stock_symbol_node("power", _pn)
+        if _node is None:
+            raise ValueError("POWER_SYMBOL_NETS: no power:%s symbol" % _pn)
+        _node = list(_node)
+        _node[1] = "power:" + _pn
+        lib_symbols.append(_node)
 
     # -- pass 3: power flags, clear of every symbol -----------------------
     flag_node = _stock_symbol_node("power", "PWR_FLAG") if flag_rails else None
