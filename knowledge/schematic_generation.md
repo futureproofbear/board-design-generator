@@ -31,3 +31,12 @@
   sees nothing wrong. Generate shared-line parts outside the loop; the `erc.parallel_pullup` rule flags two or
   more resistors from one signal net to the same rail. It also found a duplicated pull-up in this
   framework's own example. *measured, a private design, 2026-11*
+
+## A pin typed "no connect" never reaches the board
+
+KiCad drops pins of electrical type *no connect* from the exported netlist, even when a wire joins them
+to a net, and ERC only reports `no_connect_connected`. A datasheet that says "float, or connect to the
+anode" (a shunt reference's third pin) therefore needs a symbol with that pin typed passive; with the stock
+symbol the tie is drawn but the pad stays unconnected on the PCB. Compare the netlist KiCad exports with the
+design's own netlist pin by pin after every generation: that check found it, ERC did not. **measured**
+

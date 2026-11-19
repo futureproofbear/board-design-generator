@@ -19,5 +19,6 @@ When a learning changes how a task should be done, update the skill for that tas
 | [pcb_standards.md](pcb_standards.md) | IPC-6012 classes, IPC-2221B spacing and lands, ECSS-Q-ST-70-12C limits, choosing a build standard |
 | [placement.md](placement.md) | block-first placement, decoupling under BGAs, floorplan iteration |
 | [schematic_generation.md](schematic_generation.md) | generating KiCad schematics from code |
+| [power_simulation.md](power_simulation.md) | power-electronics simulation with bdgen.sim: models, runs, checks, lessons |
 | [kicad_python.md](kicad_python.md) | pcbnew / kicad-cli scripting pitfalls |
 | [working_with_agents.md](working_with_agents.md) | how the person and the agent work best together on a board |
