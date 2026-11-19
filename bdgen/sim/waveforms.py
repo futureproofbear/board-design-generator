@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import numpy as np
 
+# numpy 2.0 renamed trapz to trapezoid; take whichever this numpy has
+_trapezoid = getattr(np, "trapezoid", None) or np.trapz
+
 
 class Waveforms(dict):
     """{trace name: numpy array}; the independent variable is 'time' (transient) or the first trace.
@@ -38,7 +41,7 @@ class Waveforms(dict):
         m = (t >= t0) & (t <= t1)
         if m.sum() < 2:
             return float(np.interp((t0 + t1) / 2, t, y))
-        return float(np.trapezoid(y[m], t[m]) / (t[m][-1] - t[m][0]))
+        return float(_trapezoid(y[m], t[m]) / (t[m][-1] - t[m][0]))
 
     def last(self, name: str, span: float) -> float:
         """Time-weighted mean over the final ``span`` seconds."""
