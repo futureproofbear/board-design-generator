@@ -20,4 +20,5 @@ When a learning changes how a task should be done, update the skill for that tas
 | [placement.md](placement.md) | block-first placement, decoupling under BGAs, floorplan iteration |
 | [schematic_generation.md](schematic_generation.md) | generating KiCad schematics from code |
 | [kicad_python.md](kicad_python.md) | pcbnew / kicad-cli scripting pitfalls |
+| [part_verification.md](part_verification.md) | right part, right footprint, right datasheet: register, gate, pad coverage, what a datasheet pass finds |
 | [working_with_agents.md](working_with_agents.md) | how the person and the agent work best together on a board |
