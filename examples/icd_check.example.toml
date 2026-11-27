@@ -1,0 +1,81 @@
+# Interface check config for tools/icd_check.py: copy to the design root as icd_check.toml and adapt.
+# Run: python -I <bdgen>/tools/icd_check.py icd_check.toml [--md docs/icd/interface_check_run.md] [--quiet]
+# Paths are relative to this file. Other units' repos are read only: point at them, never edit them.
+# Exit code 1 on any error-severity finding, so stages.toml can run it as the interface gate (stages 0 and 3).
+
+[design]
+name = "example system, seen from this unit"
+
+[check]
+# Signal names matching any of these (as a whole token of the name split on _ or -, optional trailing digits)
+# are safety class. Defaults: FIRE ARM KEY ABORT INH RBF SEP REARM PYRO DEPLOY. Replace with safety_patterns,
+# or add with extra_safety_patterns.
+extra_safety_patterns = ["RESET", "RST"]
+# A level or class cell containing one of these words also marks the line safety class.
+safety_class_words = ["safety"]
+# Suffixes a unit adds to a system signal name on its own board (buffered copy, connector copy).
+strip_suffixes = ["_STK"]
+# Signal cells that mean "not used" (case-insensitive). Default list shown.
+# unused_signals = ["", "-", "RESERVED", "SPARE", "NC", "N/C", "NOT CONNECTED", "UNUSED", "NONE"]
+# Ground names: a ground row needs no direction. Default list shown.
+# ground_signals = ["GND", "AGND", "DGND", "PGND", "SGND", "0V", "GROUND"]
+
+# The same net under another name in some unit: canonical = [aliases]. Only true renames belong here.
+[aliases]
+"+5V_MAIN" = ["+5V_BUS", "+5V_IN"]
+
+# ---- the system ICD: one row per pin, one direction column per unit
+# Direction words understood: O/out, I/in, IO/bidir, OD/open drain, tri-state, P (power source), L (load),
+# G/ground, - or "through" (not connected). Text in brackets is ignored: "O (MB), I (EXP)" reads as out and in.
+[[source]]
+name = "system ICD"
+role = "system"
+path = "../system/icd/system_icd.md"
+section = "3.1 Pin table"          # heading text; only tables under it are read (optional)
+# table = 0                        # which matching table under the heading (default 0), or "all"
+[source.columns]                   # header text: exact, then starts-with, then contains (case-insensitive)
+pin = "Pin"
+signal = "Signal"
+level = "Level"
+owner = "Owner"
+notes = "Safe state"
+[source.unit_columns]              # unit name = column header
+CTRL = "CTRL"
+PWR = "PWR"
+RADIO = "RADIO"
+
+# ---- this unit's own table (CSV here; the pin is split over two columns and joined with a dot)
+[[source]]
+name = "CTRL pin table"
+role = "unit"
+unit = "CTRL"
+path = "docs/icd/stack_pins.csv"
+complete = true                    # the table lists every pin, so a system connection missing from it is reported
+[source.columns]
+pin = ["header", "pin"]
+signal = "net"
+direction = "dir"
+level = "level"
+notes = "note"
+
+# ---- another unit's table, read only; sub-board direction columns are combined into one unit
+[[source]]
+name = "PWR internal ICD"
+role = "unit"
+unit = "PWR"
+path = "../power-unit/docs/icd_internal.md"
+section = "Stack header"
+table = "all"
+[source.columns]
+pin = "Pins"                       # ranges are expanded: J2.25/26, J2.1-4, J2.29, 30, 32
+signal = "Signal"                  # 'A / B' on two pins is paired; 'PPS_P / _N' too
+direction = ["main board", "add-on"]
+notes = "Notes"
+
+# A waiver turns one finding into "waived" (exit code 0 for it). It needs the reason and the reference to the
+# agreed change; an unresolved conflict is never waived.
+# [[waiver]]
+# pin = "J1.12"
+# check = "foreign"                # name, driver, safety, foreign, direction, missing, level, unknown
+# reason = "system ICD change agreed by both owners, ICD row not yet updated"
+# ref = "CR-12, minutes 2026-01-10"

@@ -1,7 +1,7 @@
 {
   "name": "bdgen",
-  "version": "0.3.0",
-  "description": "Board-design framework skills and agents: stage gates, part intake and datasheet register, datasheet sourcing, design checks, placement practice, PCB emission, placement and routing, decision records, rule auditing",
+  "version": "0.4.0",
+  "description": "Board-design framework skills and agents: stage gates, part intake and datasheet register, datasheet sourcing, design checks, placement practice, PCB emission, placement and routing, decision records, rule auditing, system engineering (interfaces between units)",
   "skills": ["./.claude/skills/"],
-  "agents": ["./.claude/agents/rule-auditor.md"]
+  "agents": ["./.claude/agents/rule-auditor.md", "./.claude/agents/system-engineer.md"]
 }

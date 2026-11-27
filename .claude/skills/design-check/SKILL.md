@@ -432,6 +432,10 @@ what goes in the package.
 - [ ] tests pass
 - [ ] `references --update REFERENCES.md` run, so the document is not stale
 - [ ] anything load-bearing recorded via the `decision-record` skill
+- [ ] for a board with regulators and a supervisor: `knowledge/analysis_checklist.md` items 1-4 and 17-19
+      done (power-down sequencing on every path, reset thresholds against load minimums, supervisor
+      fault-injection tests per `knowledge/supervisor_testing.md`), and the circuit checks in
+      `knowledge/power_design.md` applied
 
 ## Use `bdgen verify` for a board; `bdgen check` judges the design
 

@@ -60,6 +60,25 @@ Only the first two count. Standard EIA chip passives (0402, 0603 ...) are the on
    spacing that disagreed with its own drawing and clearance rule. Resolve with independent sources (the
    figure, an older revision, the vendor's evaluation board), record the conflict in the register, and
    ask the vendor when the pin carries something that matters (a compensation pin does).
+12. **Never put a data line on a stack pin that another unit uses for a safety function.** One board took
+   the standard header's radio UART pins for its radio while the shared stack ICD had given the same two pins
+   to another unit's fire-enable and re-arm lines. A UART transmitter idles high and would have driven a
+   fire-enable input. Check every connector pin against the system ICD, not the header standard's default
+   names. Resolve the clash so no safety line shares a pin with anything else. Where the data line must keep
+   the header standard's position (so bought boards plug in unmodified), move the safety line, preferably
+   off the shared bus to the owning unit's internal connector. *observed, a private design, 2026-11*
+11. **Read the manufacturer's use restrictions as well as the grade.** An AEC-Q200 inductor's datasheet
+   disclaimer required case-by-case written authorisation, with a cross-waiver, for use in aircraft and
+   satellites. Another part's "automotive" grade could not be confirmed from the maker's own pages. For a
+   board that flies, record each part's aerospace or space-use clause in the register, and collect the
+   authorisations before the flight BOM is frozen. *observed, a private design, 2026-11*
+10. **Reference dimensions on land-pattern drawings: centre to centre or edge to edge?** A 4 x 4 mm QFN's
+   example board layout gave "(3.7)" across the land rows. Read as the outer land edges, it put the 0.7 mm
+   lands' inner ends exactly on the thermal pad's edge, and DRC shorted all 20 lands to the pad. Read as land
+   centre to centre, the inner land end met the terminal's inner end on the package outline and left 0.35 mm
+   to the pad (measured: found by DRC on a private design). After generating any QFN/DFN footprint, check
+   three numbers against the package outline: the land's inner end against the terminal's inner end, the
+   land-to-thermal-pad gap (at least 0.2 mm), and the outer land end just past the body.
 
 ## Where datasheets come from (and what is not one)
 
