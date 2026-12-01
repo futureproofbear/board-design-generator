@@ -180,7 +180,7 @@
   over the two parts and the other parts on their small nets makes the total fall with every kept swap.
   *measured, same*
 - **Keep the other side clear under a fine-pitch controller, and check the keep-out really held.** One MPPT channel
-  (LTC7891 QFN at 0.5 mm pitch, its passives on the bottom under it), routed alone with via-in-pad: 17 open with
+  (a 0.5 mm-pitch QFN controller, its passives on the bottom under it), routed alone with via-in-pad: 17 open with
   the bottom under the QFN full, 24 with its passives moved to the top beside it (the top ran out of room, 62.8 to
   67.2 %), **7 open and no conflicts** with an 8 x 9 mm bottom keep-out under the QFN and nothing else changed.
   The first keep-out run still had 1-10 parts in each box: the block placer opened a part's own block box for
@@ -205,7 +205,7 @@
 
 ### A hand-placed cell must take every part that serves its ICs' pins
 
-An LM74700's charge-pump capacitor (VCAP to VS) was left out of a hand-placed MPPT cell. The placer
+An ideal-diode controller's charge-pump capacitor was left out of a hand-placed power cell. The placer
 put it 28 mm away, beside the controller, and the routing then failed on that one net after every other
 connection had closed. Its nets are a two-pin signal net and the channel output, which the placer
 weights like any other net, so nothing pulled it back. Before routing a cell, list every two- or three-pin

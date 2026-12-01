@@ -83,4 +83,4 @@ the open-circuit voltage, and with it V_mp, stay put when the light changes. A r
 about 2.5 V for a 9S triple-junction string. With the scaled model an irradiance-step simulation of a voltage-setpoint
 MPPT showed 98.8 % of maximum power at 60 % sun; the single-diode form gives 0 to 56 % at 10 % sun for the same
 hardware setpoint. Use the scaled model for loop dynamics only, and judge tracking accuracy with the single-diode
-form. **measured** (Kaki-EPS MPPT 1, 2026-11-29; sim/layout/mppt1_trimreach.py)
+form. **measured** (a private design, 2026-11-29)

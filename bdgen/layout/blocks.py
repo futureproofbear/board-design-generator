@@ -97,6 +97,8 @@ class BlockPlan:
     edge_margin_mm: float = 0.5       # courtyard to board edge (fixed parts excepted)
     grid_mm: float = 0.05
     support_max_area_mm2: float = 2.5  # support parts this small may go to a support block (0402, 0603)
+    support_swaps: bool = False        # opt-in: swap_supports after placement (same block, side, footprint and
+                                      # height only); up to SUPPORT_SWAP_S of run time
     support_max_height_mm: float = 1.2
     other_side_max_height_mm: float = 2.0  # overflow onto the other side only up to this height
     # BGA fan-out: a dog-bone via half a pitch diagonally outward of each ball (away from the BGA's centre)
@@ -268,6 +270,15 @@ _POWER_PIN = re.compile(r"^(P?VIN\d?|IN\d?|V?OUT\d?|SW\d?|LX\d?|PVDD|SVIN|VLDOIN
 def _ohms(value: str):
     m = _OHMS.match(value or "")
     return float(m.group(1)) * {"m": 1e-3, "k": 1e3, "M": 1e6, None: 1.0}[m.group(2)] if m else None
+
+
+def fill_order(design, keepout: dict, refs: list) -> list:
+    """Order in which a block's non-main parts are placed (since 2026-11-30): the parts that must sit at their pin
+    (priority 1: series parts in a signal path, inductors, ESD) first, then power-stage parts and capacitors
+    (priority 2, 3), so decoupling takes the spots at the pins before dividers and pull-ups do; within each group
+    the largest first. Before, the order was by size only: a 1,000-part board's median passive ended 10 mm from the
+    pin it serves, and a link's AC capacitors came 156th in their block."""
+    return sorted(refs, key=lambda r: (priority(design, r) > 1, priority(design, r) > 3, -keepout[r].area, r))
 
 
 def priority(design, ref: str) -> int:
@@ -782,7 +793,7 @@ class _Placer:
             # 156th in their block, with the room at the PHY's pins long taken)
             # then power-stage parts and capacitors (2, 3) before the rest, so decoupling takes the spots at the pins
             # before dividers and pull-ups do (largest first had a 1,000-part board's median passive 10 mm away)
-            rest.sort(key=lambda r: (priority(self.d, r) > 1, priority(self.d, r) > 3, -self.ctx.keepout[r].area, r))
+            rest[:] = fill_order(self.d, self.ctx.keepout, rest)
         main_xy = self.centre(blk.main) if blk.main in self.placed else None
         targets = {}
         for r in rest:
@@ -1004,12 +1015,13 @@ SUPPORT_SWAP_S = 120.0      # time budget for the whole pass
 
 
 def swap_supports(design, ctx: LayoutContext, placed: dict, crt: dict = None, skip_refs=(), max_mm=SUPPORT_SWAP_MM,
-                  budget_s=SUPPORT_SWAP_S) -> dict:
+                  budget_s=SUPPORT_SWAP_S, member: dict = None) -> dict:
     """Exchange the places of passive parts with the same footprint on the same side wherever that brings them
     closer to the pins they connect to. Parts are placed largest first, each at the free spot nearest its target, so
     the small parts take whatever is left: on a 1,000-part board the median resistor or capacitor ended 9-10 mm from
     the pin it serves, though most sat in the right block. Swapping identical footprints changes nothing that is
-    occupied, so no legality is at stake.
+    occupied, so no legality is at stake, provided the two parts also share their block (``member``: a part never
+    leaves its block's box) and their height (a taller part never lands in a height-limited keep-out).
 
     Cost of a part: per net (ground left out), the distance from its pad to the nearest other pad on the net; on a
     net of more than 12 pads (a rail), to its owner's pad on that net only (decoupling at the pin it serves), or
@@ -1071,7 +1083,8 @@ def swap_supports(design, ctx: LayoutContext, placed: dict, crt: dict = None, sk
         if ref in skip_refs or pl.locked or pl.note == "via grid" or not terms.get(ref):
             continue
         inst = design.instances[ref]
-        groups.setdefault((pl.side, inst.footprint or inst.part.footprint), []).append(ref)
+        h = round(float((getattr(ctx, "height", {}).get(ref) or (0.0,))[0]), 2)
+        groups.setdefault(((member or {}).get(ref), pl.side, inst.footprint or inst.part.footprint, h), []).append(ref)
     before = sum(cost(r) for g in groups.values() for r in g)
     swaps = rounds = 0
     timed_out = False
@@ -1154,8 +1167,9 @@ def place_blocks(design, plan: BlockPlan, board: Board, ctx: LayoutContext = Non
                                 skip_blocks={n for n, b in plan.blocks.items() if b.under_bga} | repeated)
     # every passive towards the pins it serves; not under BGAs (via grid) nor in repeated channels (kept identical)
     keep = {n for n, b in plan.blocks.items() if b.under_bga} | repeated
-    rep.support_swaps = swap_supports(design, ctx, pl.placed, pl.crt,
-                                      skip_refs={r for r, b in member.items() if b in keep})
+    rep.support_swaps = (swap_supports(design, ctx, pl.placed, pl.crt, member=member,
+                                       skip_refs={r for r, b in member.items() if b in keep})
+                         if plan.support_swaps else {"swaps": 0, "skipped": "support_swaps off (opt-in)"})
 
     for name, blk in plan.blocks.items():
         refs = [r for r, b in member.items() if b == name]

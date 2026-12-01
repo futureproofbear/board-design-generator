@@ -103,7 +103,7 @@ def test_keepout_is_respected():
 
 def test_keepout_inside_a_block_stays_closed_to_that_blocks_parts():
     # a part that overflows its block is placed with every other block closed and its own block's box opened; that
-    # opening erased the keep-outs inside the box: escape-via keep-outs under four MPPT controllers each got 1-10
+    # opening erased the keep-outs inside the box: escape-via keep-outs under four switching controllers each got 1-10
     # parts (2026-11-29). Here the block's free strip is too small, so its parts overflow.
     d = _sensors(1)
     ko = Box(2, 2, 17.5, 18)
@@ -383,3 +383,89 @@ def test_a_copy_with_another_box_size_or_side_is_refused():
         plan = BlockPlan({"s1": Block("s1", Box(5, 5, 15, 15), main="U1"), "s2": b2})
         with pytest.raises(ValueError):
             place_blocks(d, plan, Board(40, 20))
+
+
+# ---------------------------------------------------------------------------- order and swap passes (review KAKI-425)
+
+def test_fill_order_puts_capacitors_before_larger_pull_ups():
+    """fill_order: a decoupling capacitor (priority 2/3) is placed before a pull-up (priority 5) even when the
+    pull-up is larger; the size-only order it replaced put the larger part first (positive control)."""
+    from bdgen.layout.blocks import fill_order, priority
+    from bdgen.layout.model import LayoutContext
+    d = _sensors(1)
+    ctx = LayoutContext(d, Board(40, 40))
+    caps = [r for r in d.instances if r.startswith("C")]
+    pull = [r for r in d.instances if r.startswith("R")]
+    assert caps and pull
+    big_pull = max(pull, key=lambda r: ctx.keepout[r].area)
+    cap = caps[0]
+    assert priority(d, cap) < priority(d, big_pull)
+    order = fill_order(d, ctx.keepout, [big_pull, cap])
+    assert order.index(cap) < order.index(big_pull)
+    # the old key (largest first) orders them the other way when the pull-up is the larger part
+    ctx.keepout[big_pull] = Box(0, 0, 10, 10)
+    assert sorted([big_pull, cap], key=lambda r: (-ctx.keepout[r].area, r))[0] == big_pull
+    assert fill_order(d, ctx.keepout, [big_pull, cap]).index(cap) == 0
+
+
+def _two_dividers():
+    """Two identical resistors, each beside the other's pin of a header, in one or two blocks."""
+    from bdgen.layout.model import LayoutContext, Placement
+    b = BoardBuilder("t", standard_library())
+    b.rail("V3", 3.3, kind="input")
+    b.place("conn_header_2x10", ref="J1")
+    b.wire("NA", ("J1", "1"))
+    b.wire("NB", ("J1", "19"))
+    ra = b.resistor("10k", "NA", "V3").ref
+    rb = b.resistor("10k", "NB", "V3").ref
+    d = b.build()
+    ctx = LayoutContext(d, Board(60, 40))
+    j1 = Placement("J1", 30.0, 20.0, 0.0, TOP, locked=True)
+    pa = (j1.x + ctx.pads["J1"]["1"].x, j1.y + ctx.pads["J1"]["1"].y)
+    pb = (j1.x + ctx.pads["J1"]["19"].x, j1.y + ctx.pads["J1"]["19"].y)
+    placed = {"J1": j1, ra: Placement(ra, pb[0], pb[1] - 3.0, 0.0, TOP), rb: Placement(rb, pa[0], pa[1] - 3.0, 0.0, TOP)}
+    return d, ctx, placed, ra, rb, pa, pb
+
+
+def test_swap_supports_swaps_inside_one_block_only():
+    from bdgen.layout.blocks import swap_supports
+    d, ctx, placed, ra, rb, pa, pb = _two_dividers()
+    res = swap_supports(d, ctx, placed, member={ra: "x", rb: "x"})
+    assert res["swaps"] == 1 and res["after"] < res["before"]          # positive control: same block, swapped
+    assert abs(placed[ra].x - pa[0]) < 1e-6
+    d, ctx, placed, ra, rb, pa, pb = _two_dividers()
+    res = swap_supports(d, ctx, placed, member={ra: "x", rb: "y"})
+    assert res["swaps"] == 0                                           # different blocks: never exchanged
+    d, ctx, placed, ra, rb, pa, pb = _two_dividers()
+    ctx.height[ra] = (1.0, "declared")
+    ctx.height[rb] = (3.0, "declared")
+    assert swap_supports(d, ctx, placed, member={ra: "x", rb: "x"})["swaps"] == 0   # different heights
+
+
+def test_swap_supports_is_opt_in():
+    d = _sensors(1)
+    plan = BlockPlan({"a": Block("a", Box(2, 2, 38, 38), main="U1")})
+    assert plan.support_swaps is False
+    _layout, rep = place_blocks(d, plan, Board(40, 40))
+    assert rep.support_swaps.get("skipped")
+    plan.support_swaps = True
+    _layout, rep = place_blocks(d, plan, Board(40, 40))
+    assert "skipped" not in rep.support_swaps and "swaps" in rep.support_swaps
+
+
+def test_swap_twins_stops_after_swap_rounds(monkeypatch):
+    from bdgen.layout import blocks
+    d, ctx, placed, ra, rb, pa, pb = _two_dividers()
+    monkeypatch.setattr(blocks, "SWAP_ROUNDS", 0)
+    assert blocks.swap_twins(d, ctx, placed, {ra: "e", rb: "e"}) == 0  # no round allowed: nothing swapped
+    monkeypatch.setattr(blocks, "SWAP_ROUNDS", 8)
+    assert blocks.swap_twins(d, ctx, placed, {ra: "e", rb: "e"}) == 1  # positive control
+
+
+def test_copy_of_a_copy_is_refused():
+    d = _sensors(3)
+    plan = BlockPlan({"a": Block("a", Box(0, 0, 10, 10), main="U1"),
+                      "b": Block("b", Box(10, 0, 20, 10), main="U2", copy_of="a"),
+                      "c": Block("c", Box(20, 0, 30, 10), main="U3", copy_of="b")})
+    with pytest.raises(ValueError, match="itself a copy"):
+        place_blocks(d, plan, Board(40, 20))

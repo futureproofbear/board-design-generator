@@ -59,7 +59,7 @@
   open connections on a sparse board were ground pins with no plane via yet (120 of 189). Report plane-net
   and signal-net open connections separately; both say something about the board. *measured, same*
 - **Under a power stage on a double-sided dense board, through vias are the wall, not the router.** Hand-routing
-  one MPPT channel (84 parts, LTC7891 and EPC2212) on an 8-layer board at 69 % density per side: with through vias
+  one MPPT channel (84 parts, a controller with GaN FETs) on an 8-layer board at 69 % density per side: with through vias
   only, 39 of about 100 connections inside the channel stayed open; with microvias (L1-L3, L8-L6), buried vias
   (L3-L6) and ground microvias into the planes (L1-L2, L8-L7), 10 did. Plane vias dropped by hand under the half
   bridge and in the output FET's tab shorted to 14 pads of other blocks on the bottom. Decide HDI, or keep the bottom
@@ -131,23 +131,23 @@ in a pad: the check is pad pitch >= via diameter / 2 + clearance + next pad's ha
 
 A current-sense input wired to the same nets as the shunt (SENSE+ on SNSP, SENSE- on VO) is routed like any other
 connection: the router joins it to the nearest copper of that net, which is usually a pour some millimetres from the
-resistor. On the Kaki-EPS MPPT the SENSE- line reached VO 40 mm away on L3, so it read the shunt plus the VO pour's drop
+resistor. On one power channel the SENSE- line reached the output net 40 mm away on an inner layer, so it read the shunt plus the pour's drop
 (about 4 mV at 3.9 A against a 50 mV current-limit threshold). Routing it "as a pair" by hand does not fix that, and
 the router may still hang other loads of the net on the sense track. The robust fix is in the netlist: a net tie
 (KiCad `NetTie_2`, footprint `NetTie-2_SMD_Pad0.5mm`, which carries `net_tie_pad_groups`) at the inner edge of each
-shunt pad, pin 1 on the pad and pin 2 in the gap under the body, and the sense pins on the new nets (SNSK, VOK). Then
+shunt pad, pin 1 on the pad and pin 2 in the gap under the body, and the sense pins on the new nets. Then
 no router can join the sense line to the pour anywhere but at the tap. Mark the part `no_bom` (bdgen honours it) and
-list it as copper in the BOM tool. **measured** (Kaki-EPS MPPT 1, 2026-11-29: routed 0 open / 0 conflicts)
+list it as copper in the BOM tool. **measured** (a private design, 2026-11-29: routed 0 open / 0 conflicts)
 
-When a part is added at a pin that other pins escaped past, check the neighbours' escapes before routing: the RUN
-filter placed at LTC7891 pin 28 closed the only top-layer way out of DTCA/DTCB (pins 24/25), and the grid router
+When a part is added at a pin that other pins escaped past, check the neighbours' escapes before routing: a filter
+placed at one controller pin closed the only top-layer way out of two neighbouring pins, and the grid router
 then reported `nopath` for that island. A clearance search over every layer found a via and a 0.3 mm inner stub.
 
-## Lessons from the Kaki-EPS Generation board (2026-12-01)
+## Lessons from a dense power board (2026-12-01)
 
 - **Check the first block's log before letting a block run continue.** Freerouting timed out at its cap on every
   block of a dense power board, even a 20-part block; every gain came from the grid router in the last minute.
-  Start dense boards with Freerouting off (`--fr-timeout 0` in the Kaki-EPS flow) and the grid router only.
+  Start dense boards with Freerouting off and the grid router only.
 - **A Freerouting failure must fall through to the next stage, not skip the block.** A timeout that raises skips
   the grid router too, so the block is never routed.
 - **A router that ignores KiCad rule areas will route through them.** The dump carried the rule areas but the grid
@@ -156,8 +156,8 @@ then reported `nopath` for that island. A clearance search over every layer foun
 - **A clean-up classifier must know every conflict type it should clear.** Copper in a keep-out (KiCad
   `items_not_allowed`) has a rule area, not a second net, as its other item, so a "two different nets" test skips it.
 - **Mated halves of a board link are a two-artefact check.** A bottom-side footprint is mirrored in y with its
-  rotation negated: a SEAM placed at rot 0 under a SEAF at rot 0 ran 14 mm off the board, and an mPOWER socket mated
-  pin 1 to pin 4 (a bus blade on a return). Compare the emitted pad positions of both halves, pin by pin, on every
+  rotation negated: a mezzanine plug placed at rot 0 under its socket at rot 0 ran off the board, and a power-header
+  socket mated pin 1 to pin 4 (a bus blade on a return). Compare the emitted pad positions of both halves, pin by pin, on every
   placement; rot 180 on the bottom half closed every pair to 0.03 mm.
 - **A rendered map finds what per-board checks miss.** The off-board connector, a part 80 mm from its channel and
   the empty half of the board were all found by looking at a coloured block map, not by any metric.

@@ -110,6 +110,22 @@ def strip(board) -> int:
     return n
 
 
+def env_flag(name: str) -> bool:
+    """A boolean environment setting: 1, true, yes, on (any case) are true; unset, empty, 0, false, no, off are
+    false (bool("0") is True, so a plain bool() would read "0" as on)."""
+    v = os.environ.get(name, "").strip().lower()
+    if v in ("", "0", "false", "no", "off"):
+        return False
+    if v in ("1", "true", "yes", "on"):
+        return True
+    raise SystemExit("%s=%r: expected 1/0, true/false, yes/no or on/off" % (name, v))
+
+
+def extra_args() -> list:
+    """Freerouting 2.x settings from BDGEN_FREEROUTING_ARGS, as --key=value words."""
+    return [a for a in os.environ.get("BDGEN_FREEROUTING_ARGS", "").split() if a]
+
+
 def via_in_pad(dsn: str) -> int:
     """Allow vias under SMD pads in a KiCad-exported DSN, in place.
 
@@ -146,7 +162,7 @@ def main() -> int:
                          "copper")
     ap.add_argument("--timeout", type=int, default=10800)
     ap.add_argument("--via-in-pad", action="store_true",
-                    default=bool(os.environ.get("BDGEN_FREEROUTING_VIA_IN_PAD")),
+                    default=env_flag("BDGEN_FREEROUTING_VIA_IN_PAD"),
                     help="allow vias inside SMD pads (filled and capped via-in-pad build)")
     args = ap.parse_args()
 
@@ -189,7 +205,7 @@ def main() -> int:
     if args.threads:
         cmd += ["-mt", str(args.threads)]
     # Freerouting 2.x settings as --key=value (e.g. --router.fanout.enabled=false), from the environment
-    cmd += [a for a in os.environ.get("BDGEN_FREEROUTING_ARGS", "").split() if a]
+    cmd += extra_args()
     print("freerouting -mp %d, timeout %ds ..." % (args.passes, args.timeout))
     t0 = time.time()
     try:

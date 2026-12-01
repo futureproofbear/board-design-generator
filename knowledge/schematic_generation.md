@@ -57,7 +57,7 @@ a label only where a wire would cross another or the net leaves the sheet. Then 
 generation: KiCad's exported netlist must equal the design netlist net by net (as pin sets), and a drawing
 check (wire crossings, wires through part, label and text boxes, box overlaps) must report nothing. The
 drawing check is what makes a hand layout converge; without it each fix moved a clash somewhere else.
-**measured** (Kaki-EPS MPPT 1, 2026-11: 84 parts; first pass 39 drawing findings and one short through a
+**measured** (a private design, 2026-11: one 84-part power channel; first pass 39 drawing findings and one short through a
 label, final 0 and 0)
 
 KiCad turns a symbol's fields with the symbol. For horizontal reference and value text, write the field
