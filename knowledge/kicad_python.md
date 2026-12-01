@@ -102,3 +102,20 @@
   joins by overlap; tools that follow exact end points (chain finders, loop pruning, length measurement
   pad to pad) see a gap there. Snap ends onto the pad or via centre before running such tools
   (`tools/tidy_routes.py --passes snap`, check with `tools/overlap_joints.py`). *measured, 2026-11*
+- **A session import shows a message box when it skips items**, and a headless script then waits on it with
+  the process idle (no CPU, a window titled "Message"): "N session item(s) were skipped due to unresolved
+  reference, layer, or padstack". The copper is imported; only the box blocks. Watch the child process for a
+  window of that title, log its text and close it (WM_CLOSE on Windows), rather than waiting for a timeout:
+  it cost 12 minutes on a board whose routing had finished. *measured, KiCad 10, 2026-11*
+- **pcbnew 10 writes the net of a track, via, pad or zone by name, not by code.** A file parser that takes
+  `int()` of the `(net ...)` field breaks on every board pcbnew 10 has saved (after a session import, for
+  example); `fill_zones` did, until it keyed nets by the field's text. Key by the text, which is consistent
+  within one file whichever version wrote it. *measured, KiCad 10, 2026-11*
+- **KiCad 10 silently drops a footprint that carries both `fp_text reference` and a `property "Reference"`.** A
+  hand-made library footprint in the old style (`fp_text reference/value`), copied into a board by a writer that
+  also adds the properties, loaded with no message and no part: all 8 GaN transistors of a power board were
+  missing, through two autorouter trials. After every board write, compare the footprints pcbnew loads with the
+  references in the file. *measured, KiCad 10, 2026-11*
+- **A board writer can leave a bottom footprint flagged as front.** pcbnew reported `IsFlipped() == False` and layer
+  F.Cu for parts whose pads are on B.Cu. Take a part's side from its pads' copper layers, not from the flag.
+  *measured, same*

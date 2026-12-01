@@ -1412,6 +1412,12 @@ def _drop_floating_fill(board) -> dict:
     """
     import collections
 
+    # A net is keyed by the text of its (net ...) field: KiCad 9 writes the net code there, KiCad 10's pcbnew
+    # writes the net name. Either is consistent within one file, which is all this needs; int() of a name failed
+    # on every board saved by pcbnew 10 (e.g. after a Freerouting session import).
+    def key(node):
+        return str(node[1])
+
     vias = collections.defaultdict(list)
     for c in board:
         if not isinstance(c, list):
@@ -1419,7 +1425,7 @@ def _drop_floating_fill(board) -> dict:
         if sexpr.head(c) == "via":
             at, n = sexpr.child(c, "at"), sexpr.child(c, "net")
             if at and n:
-                vias[int(n[1])].append((float(at[1]), float(at[2])))
+                vias[key(n)].append((float(at[1]), float(at[2])))
         elif sexpr.head(c) == "footprint":
             at = sexpr.child(c, "at")
             if not at:
@@ -1437,7 +1443,7 @@ def _drop_floating_fill(board) -> dict:
                 if not n or not pat:
                     continue
                 px, py = float(pat[1]), float(pat[2])
-                vias[int(n[1])].append(
+                vias[key(n)].append(
                     (fx + px * math.cos(ang) + py * math.sin(ang),
                      fy - px * math.sin(ang) + py * math.cos(ang)))
 
@@ -1448,7 +1454,7 @@ def _drop_floating_fill(board) -> dict:
         zc = sexpr.child(zone, "net")
         if zc is None:
             continue
-        code = int(zc[1])
+        code = key(zc)
         for poly in zone:
             if (not isinstance(poly, list)
                     or sexpr.head(poly) != "filled_polygon"):
@@ -1644,6 +1650,7 @@ def _trim_dangling_copper(board) -> dict:
             j = i
         return c
 
+    # nets keyed by the text of their (net ...) field: a code in KiCad 9 files, a name in KiCad 10's
     fills = collections.defaultdict(list)
     pads = collections.defaultdict(list)
     segs, vias = [], []
@@ -1658,7 +1665,7 @@ def _trim_dangling_copper(board) -> dict:
             n = sexpr.child(c, "net")
             w = sexpr.child(c, "width")
             if st and en and lay and n:
-                segs.append((c, int(n[1]), str(lay[1]),
+                segs.append((c, str(n[1]), str(lay[1]),
                              float(st[1]), float(st[2]),
                              float(en[1]), float(en[2]),
                              float(w[1]) if w else 0.1))
@@ -1670,7 +1677,7 @@ def _trim_dangling_copper(board) -> dict:
                 lo = _cu_index(str(lays[1]))
                 hi = _cu_index(str(lays[2]))
                 sz = sexpr.child(c, "size")
-                vias.append((c, int(n[1]), float(at[1]), float(at[2]),
+                vias.append((c, str(n[1]), float(at[1]), float(at[2]),
                              min(lo, hi), max(lo, hi),
                              float(sz[1]) if sz else 0.42))
         elif h == "zone":
@@ -1688,7 +1695,7 @@ def _trim_dangling_copper(board) -> dict:
                 xy = [(float(q[1]), float(q[2]))
                       for q in sexpr.children(pts, "xy")]
                 if len(xy) >= 3:
-                    fills[(int(zc[1]), str(lay[1]))].append(xy)
+                    fills[(str(zc[1]), str(lay[1]))].append(xy)
         elif h == "footprint":
             at = sexpr.child(c, "at")
             if not at:
@@ -1719,7 +1726,7 @@ def _trim_dangling_copper(board) -> dict:
                              + ["In%d.Cu" % k for k in range(1, 9)])
                 for nm in names:
                     if nm.endswith(".Cu"):
-                        pads[(int(n[1]), nm)].append((ax, ay, hw, hh, pang))
+                        pads[(str(n[1]), nm)].append((ax, ay, hw, hh, pang))
 
     seg_by = collections.defaultdict(list)
     for it in segs:

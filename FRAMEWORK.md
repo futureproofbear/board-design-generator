@@ -130,3 +130,8 @@ parts library ─► circuit (Python) ─► checks ─► schematic, netlist, B
 | `KICAD_CLI` | searched in the standard KiCad install locations | kicad-cli (ERC, DRC, exports) |
 | `BDGEN_JAVA` | `java` on the PATH | Freerouting |
 | `BDGEN_FREEROUTING_JAR` | `~/tools/freerouting/freerouting-2.3.0.jar` | Freerouting |
+| `BDGEN_FREEROUTING_ARGS` | empty | `tools/freeroute.py`: extra Freerouting 2.x settings as `--key=value` words, e.g. `--router.fanout.enabled=false --gui.enabled=false` |
+| `BDGEN_FREEROUTING_VIA_IN_PAD` | off | `tools/freeroute.py`: allow vias inside SMD pads (filled and capped via-in-pad builds only); 1/0, true/false, yes/no, on/off |
+
+`tools/freeroute.py` always runs Java with `-Djava.awt.headless=true`: with a GUI, an exception inside Freerouting
+opens a dialog nobody sees and the run blocks until its timeout.

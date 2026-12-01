@@ -4870,7 +4870,8 @@ def _trim_counts(board):
             continue
         h = sexpr.head(c)
         if h in ("via", "segment"):
-            name = nets.get(str(sexpr.value(c, "net", 1)), "?")
+            n = str(sexpr.value(c, "net", 1))
+            name = nets.get(n, n)          # a code (KiCad 9 files) or the name itself (KiCad 10)
             (v if h == "via" else t)[name] += 1
     return v, t
 
@@ -4915,6 +4916,28 @@ def test_the_dangling_via_trim_still_removes_a_via_that_reaches_nothing():
     after_v, after_t = _trim_counts(board)
     assert after_v["DROP"] == 0, "a via reaching one layer was kept"
     assert after_t["DROP"] == 0, "its orphaned stub was kept"
+
+
+def test_the_fill_repairs_read_a_board_that_names_its_nets():
+    """pcbnew 10 writes ``(net "NAME")`` where KiCad 9 wrote ``(net 1)``; every board it saves (after a
+    Freerouting session import, for one) has names. ``int()`` of that field made ``fill_zones`` raise on such a
+    board. The same fixture written with names must give the same keep/drop result, and the floating-fill
+    pass must accept a named zone."""
+    from bdgen.backends import kicad_pcb
+
+    named = (_TRIM_BOARD.replace('  (net 0 "")\n  (net 1 "KEEP")\n  (net 2 "DROP")\n', "")
+             .replace('(net 1 "KEEP")', '(net "KEEP")').replace("(net 1)", '(net "KEEP")')
+             .replace("(net 2)", '(net "DROP")'))
+    assert "(net 1" not in named and "(net 2" not in named
+    board = sexpr.parse_one(named)
+    kicad_pcb._trim_dangling_copper(board)
+    after_v, after_t = _trim_counts(board)
+    assert after_v["KEEP"] == 1 and after_t["KEEP"] == 1
+    assert after_v["DROP"] == 0 and after_t["DROP"] == 0
+    zone = sexpr.parse_one('(zone (net "KEEP") (layer "In1.Cu") (filled_polygon (layer "In1.Cu") '
+                           '(pts (xy 99 79) (xy 101 79) (xy 101 81) (xy 99 81))))')
+    board.append(zone)
+    kicad_pcb._drop_floating_fill(board)          # raised ValueError before the fix
 
 
 # --------------------------------------------------------------------------

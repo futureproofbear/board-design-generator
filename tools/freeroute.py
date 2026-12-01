@@ -110,6 +110,47 @@ def strip(board) -> int:
     return n
 
 
+def env_flag(name: str) -> bool:
+    """A boolean environment setting: 1, true, yes, on (any case) are true; unset, empty, 0, false, no, off are
+    false (bool("0") is True, so a plain bool() would read "0" as on)."""
+    v = os.environ.get(name, "").strip().lower()
+    if v in ("", "0", "false", "no", "off"):
+        return False
+    if v in ("1", "true", "yes", "on"):
+        return True
+    raise SystemExit("%s=%r: expected 1/0, true/false, yes/no or on/off" % (name, v))
+
+
+def extra_args() -> list:
+    """Freerouting 2.x settings from BDGEN_FREEROUTING_ARGS, as --key=value words."""
+    return [a for a in os.environ.get("BDGEN_FREEROUTING_ARGS", "").split() if a]
+
+
+def via_in_pad(dsn: str) -> int:
+    """Allow vias under SMD pads in a KiCad-exported DSN, in place.
+
+    KiCad writes every via padstack with ``(attach off)``, which in Specctra
+    forbids placing that via inside an SMD pad, and writes no ``via_at_smd``
+    control. Set both: ``(attach on)`` on the via padstacks and
+    ``(control (via_at_smd on))`` in the structure. Only for a build that fills
+    and caps vias in pads; on an open via the solder wicks away.
+    """
+    import re
+    text = open(dsn, encoding="utf-8").read()
+    n = 0
+
+    def attach(m):
+        nonlocal n
+        n += 1
+        return m.group(0).replace("(attach off)", "(attach on)")
+    text = re.sub(r'\(padstack "Via[^"]*"[^()]*(?:\([^()]*(?:\([^()]*\))?[^()]*\)\s*)*', attach, text)
+    if "via_at_smd" not in text:
+        text = re.sub(r'(\n\s*)\(via "Via',
+                      lambda m: m.group(1) + "(control (via_at_smd on))" + m.group(1) + '(via "Via', text, count=1)
+    open(dsn, "w", encoding="utf-8").write(text)
+    return n
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("board")
@@ -120,6 +161,9 @@ def main() -> int:
                     help="route from the placement rather than from bdgen's "
                          "copper")
     ap.add_argument("--timeout", type=int, default=10800)
+    ap.add_argument("--via-in-pad", action="store_true",
+                    default=env_flag("BDGEN_FREEROUTING_VIA_IN_PAD"),
+                    help="allow vias inside SMD pads (filled and capped via-in-pad build)")
     args = ap.parse_args()
 
     for tool, what in ((JAVA, "java"), (JAR, "freerouting jar")):
@@ -148,14 +192,20 @@ def main() -> int:
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         print("DSN export failed")
         return 3
+    if args.via_in_pad:
+        print("via-in-pad: %d via padstack(s) set to attach" % via_in_pad(dsn))
     print("dsn:    %s (%.1f MB)" % (dsn, os.path.getsize(dsn) / 1048576))
 
     ses = os.path.join(args.outdir, stem + ".ses")
     if os.path.isfile(ses):
         os.remove(ses)
-    cmd = [JAVA, "-jar", JAR, "-de", dsn, "-do", ses, "-mp", str(args.passes)]
+    # Headless: with the GUI active, an exception inside Freerouting opens a modal dialog nobody sees and the
+    # process blocks until the timeout, with no .ses (knowledge/routing_flow.md).
+    cmd = [JAVA, "-Djava.awt.headless=true", "-jar", JAR, "-de", dsn, "-do", ses, "-mp", str(args.passes)]
     if args.threads:
         cmd += ["-mt", str(args.threads)]
+    # Freerouting 2.x settings as --key=value (e.g. --router.fanout.enabled=false), from the environment
+    cmd += extra_args()
     print("freerouting -mp %d, timeout %ds ..." % (args.passes, args.timeout))
     t0 = time.time()
     try:

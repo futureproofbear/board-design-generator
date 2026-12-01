@@ -48,6 +48,17 @@
   facing the transceivers, on the other side of the board from the connector body) put each within a few
   mm of its pins. Count the room: ten SOT-23 need about 35 mm of strip, more than the pins of one 25-way
   connector span. *measured, a private design, 2026-10*
+- **Budget the edge length before placing, when connectors must sit on the edge.** Add up the connector
+  lengths per edge (body, jackscrew or latch flanges, clearance) and compare with each edge's length between
+  the mounting-hole keep-outs. On a 96 x 90 mm stack board the harness set took 60 of 72, 67 of 69.5 and 71 of
+  79 mm on three edges, and a stack connector that had been put along one of those edges had to move inward.
+  The edge, not the area, decided where things went.
+  *measured, a private design, 2026-11*
+- **Placeholder connectors understate area; do not count real parts as relief.** Screw-locked fine-pitch
+  connectors are no smaller than 2.54 mm headers. The flanges and the horizontal body depth (6-9 mm) cancel the
+  finer pitch. Replacing 2.54 mm placeholders with the chosen parts added 500 mm² of top courtyard and
+  345 mm² of pins and screw heads on the other side. Use the vendor drawing's body, flange and pin rows from the
+  start. *measured, same*
 - **A through-hole part closes only its holes on the other side, not its courtyard.** Marking the whole
   courtyard of a through-hole connector on the other side left no room under it for the line ESD; the body
   is on one side and the other side between the pins is usable. *measured, same*
@@ -114,3 +125,89 @@
   protection, so that neither side can assert the line, or load it, while it is unpowered. One driver
   powered from one rail holds the line low or leaks through its input clamps when that rail is off.
   *reference: logic vendors' Ioff notes; observed in a review, 2026-11*
+
+## Floorplan scripts (lessons from a dense power board, 2026-11)
+
+- **Break every "most common" tie by name.** Test points sent to "the block they share most nets with"
+  used `Counter.most_common`; ties fell to set order, which changes between Python processes (hash
+  randomisation), so one floorplan placed in one run and failed in the next ("no box for ..."). Break ties
+  deterministically, and only consider blocks that have parts to place (a block of fixed parts has no box).
+  *measured, a private design, 2026-11*
+- **A sliced zone box can be thinner than its largest part.** Cutting a 26 mm-wide zone in proportion to
+  area gave a 3.3 mm strip to a small block holding a SOT-23 (about 3.5 mm courtyard): that part was left
+  unplaced. Compare each box's smaller side with the block's largest courtyard, and nest small blocks so
+  they are cut the other way. *measured, same*
+- **Before calling a support part "far from its pin", check which block it was drawn in.** The worst
+  distances on a power board (up to 93 mm) were ADC input filters drawn in the block of the signal source;
+  the placer put them with the source. Reassigning support parts that sit on an ADC pin net, with no active
+  part of their own block on it, to the ADC's block took the source blocks' 90th percentile from 54-71 mm to
+  24-30 mm. Fix the grouping before tuning the placement. *measured, same*
+- **Keep redundant halves apart by connectivity, then by floorplan.** To separate two bus segments (and the
+  two converters of each 1+1 rail, fed from different segments), split each block into "A", "B" and
+  "shared" by following its signal nets out from seed nets (each segment's power and logic rails), then
+  give the halves different zones. Courtyard pairs closer than 1 mm between the segments fell from 24 to 3
+  and from 14 to 2 on two boards. Name-based classification did not work: `_A`/`_B` in net names meant
+  channel letters as often as segments. *measured, same*
+- **A clamp sits by its connector only in a block of its own.** Moving input TVS diodes into the shared
+  connector block left them 20-50 mm from their connectors (the placer stacked all connectors, then all
+  clamps); one block per connector holding the connector and its clamps put each clamp beside it.
+  2.54 mm placeholder headers dominate such blocks (a 1x7 header courtyard is about 19 mm long): arrange
+  the inlets 2 x 2 rather than in one column. *measured, same*
+- **Repeat identical channels with `copy_of`, not by hoping the placer does it.** Placed block by block, four
+  identical converter channels came out with parts a median 7 mm apart from one channel to the next (up to
+  18 mm). Declaring the copies (`Block.copy_of`, or `copy_of:` in a plan) puts each matched part at its
+  template partner's place, shifted by the offset between the boxes: 74 of 74 parts identical in the copies
+  that had room, 71-72 of 73 on another board. Parts are matched by connectivity (`match_copy`), so channel
+  names need not follow a pattern; parts with no partner, or whose spot is taken (a mounting hole near one
+  channel only), are placed as usual and listed in the report. Two conditions: the boxes must be the same
+  size, so give the members of a group equal shares of their zone; and when a channel has parts on both
+  sides, the top and bottom zones must have the same pitch, or each copy is shifted by the difference
+  (0.73 mm per channel on a board whose bottom zone was 3 mm shorter). *measured, a private design, 2026-11*
+- **Density above the limit does not become routable by rearranging.** Moving zones, splitting blocks and
+  rebalancing sides changed a 72 % side by less than one point; only taking area off the board does
+  (fewer or smaller parts, connectors to the real part, blocks to another board). Decide the area budget
+  before floorplan work. *measured, same*
+
+- **Support parts far from their pins on a dense board are a density symptom, not a placer defect.** The same block
+  placer put the median resistor or capacitor 2.4-2.7 mm from the pin it serves on a board at 38 / 20 % per side and
+  about 11 mm on two boards at 66-69 %, where blocks are packed to 56-87 % of their boxes: the spots at the pins are
+  gone before the small parts are placed. `swap_supports` (identical footprints, same side, within 30 mm, kept only
+  when the summed cost of every part it affects falls, so it ends) cut the summed connection length 37 % and the
+  spanning-tree wiring 9 %; capacitors before other passives moved the median from 11.0 to 10.5 mm. Neither brings
+  decoupling to the pin: lower the density. *measured, a private design, 2026-11*
+- **A swap pass must count every part whose cost the swap changes.** Pairwise costs (the two swapped parts only)
+  are not monotone when a part's cost is measured to other movable parts, and the loop cycled for 7 hours. Summing
+  over the two parts and the other parts on their small nets makes the total fall with every kept swap.
+  *measured, same*
+- **Keep the other side clear under a fine-pitch controller, and check the keep-out really held.** One MPPT channel
+  (a 0.5 mm-pitch QFN controller, its passives on the bottom under it), routed alone with via-in-pad: 17 open with
+  the bottom under the QFN full, 24 with its passives moved to the top beside it (the top ran out of room, 62.8 to
+  67.2 %), **7 open and no conflicts** with an 8 x 9 mm bottom keep-out under the QFN and nothing else changed.
+  The first keep-out run still had 1-10 parts in each box: the block placer opened a part's own block box for
+  overflow placement and that erased the keep-outs inside it, and a keep-out of height 0 let through every part of
+  unknown height (read as 0.0). Both fixed in `layout/blocks.py` with tests that fail on the old code. After
+  declaring a keep-out, list the parts whose centre lies in it. *measured, a private design, 2026-11*
+- **A swap pass inherits illegal positions.** Exchanging identical parts keeps occupancy, so it keeps legality only
+  if every starting position was legal: three 0402s were swapped into a keep-out that one illegally placed 0402
+  already sat in. *measured, same*
+- **Place a switching power stage by hand; the placer cannot express the hot loop.** For a GaN buck the placer put
+  the two half-bridge FETs 10.8 mm apart, the input capacitors 7-15 mm from them and the output ideal-diode FET
+  between the controller and the half-bridge: every net connected, nothing buildable. A hand-placed cell (FETs side
+  by side, input caps bridging the drain and source pours, gate drive under 2.5 mm, inductor, sense resistor and
+  output caps in the current's direction) fixed by reference and repeated for the copies of the channel, with the
+  placer filling in the small parts round it. Keep small parts out of the switch-node pour (a keep-out): one cut the
+  pour in two, and its ground pad could not reach the plane. *measured, a private design, 2026-11*
+- **Fix the controller's own decoupling and timing parts at its pins.** Left to the placer on a crowded board, the
+  boost capacitor ended 8.5 mm away and the VIN bypass 10 mm away, on the other side. *measured, same*
+- **A pour beside a fine-pitch package must leave an escape band.** A supply pour 0.5 mm from a QFN's pin row left
+  that row no via site (0.6 mm vias do not fit between 0.5 mm-pitch pins); pulling the pour back 1 mm gave it one.
+  *measured, same*
+
+### A hand-placed cell must take every part that serves its ICs' pins
+
+An ideal-diode controller's charge-pump capacitor was left out of a hand-placed power cell. The placer
+put it 28 mm away, beside the controller, and the routing then failed on that one net after every other
+connection had closed. Its nets are a two-pin signal net and the channel output, which the placer
+weights like any other net, so nothing pulled it back. Before routing a cell, list every two- or three-pin
+part with a pin on a net that also reaches a fixed cell IC, and check that each one is in the cell or
+deliberately left to the placer. Finding this by routing cost a full routing run.
