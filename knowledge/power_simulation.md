@@ -74,3 +74,13 @@ both schematic and simulation changed together.
   reach 16 V; a 12 ms run never saw the CV loop. **measured**
 - **Loop margin needs a frequency-domain check** (injection or SIMPLIS-style AC of the switching circuit)
   across the plant's range; a stable transient at one operating point is not a margin. **reference**
+
+## A solar-string model that scales the whole curve hides the irradiance error of a voltage MPPT
+
+`bdgen.sim.blocks.solar_string` applies the irradiance as a factor on the whole current, `I = G Isc (1 - exp((V - Voc)/a))`:
+the open-circuit voltage, and with it V_mp, stay put when the light changes. A real cell's diode term does not scale:
+`I = G Isc - Isc exp((V - Voc)/a)` (the same curve at full sun), and V_mp falls about `a ln(10)` per decade of light,
+about 2.5 V for a 9S triple-junction string. With the scaled model an irradiance-step simulation of a voltage-setpoint
+MPPT showed 98.8 % of maximum power at 60 % sun; the single-diode form gives 0 to 56 % at 10 % sun for the same
+hardware setpoint. Use the scaled model for loop dynamics only, and judge tracking accuracy with the single-diode
+form. **measured** (Kaki-EPS MPPT 1, 2026-11-29; sim/layout/mppt1_trimreach.py)

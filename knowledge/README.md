@@ -22,3 +22,4 @@ When a learning changes how a task should be done, update the skill for that tas
 | [power_simulation.md](power_simulation.md) | power-electronics simulation with bdgen.sim: models, runs, checks, lessons |
 | [kicad_python.md](kicad_python.md) | pcbnew / kicad-cli scripting pitfalls |
 | [working_with_agents.md](working_with_agents.md) | how the person and the agent work best together on a board |
+| [design_review.md](design_review.md) | reliability and redundancy: failure rate against part count, where the redundancy sits |

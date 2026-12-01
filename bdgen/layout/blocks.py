@@ -70,6 +70,9 @@ class Block:
     max_height_mm: float = None       # a low-profile block (under a card, a shield)
     under_bga: tuple = ()             # BGAs on the other side whose fan-out via sites this block keeps free
     escape_ring_mm: float = None      # this block's escape band around its fine-pitch ICs (None: the plan's)
+    copy_of: str = ""                 # a block of the same circuit (a repeated channel) whose placement this one
+                                      # copies, part for part, at the same position relative to its own box
+                                      # (same side, same box size); see match_copy
     note: str = ""
 
 
@@ -132,6 +135,17 @@ class BlockPlan:
             for r in b.under_bga:
                 if r not in design.instances:
                     out.append("block %s: BGA %s is not in the design" % (b.name, r))
+            if b.copy_of:
+                t = self.blocks.get(b.copy_of)
+                if t is None:
+                    out.append("block %s: copy of %s, which is not declared" % (b.name, b.copy_of))
+                elif t.copy_of:
+                    out.append("block %s: copy of %s, itself a copy (copy the template)" % (b.name, b.copy_of))
+                elif t.side != b.side:
+                    out.append("block %s: copy of %s on the other side" % (b.name, b.copy_of))
+                elif abs(t.box.w - b.box.w) > 0.1 or abs(t.box.h - b.box.h) > 0.1:
+                    out.append("block %s: copy of %s, but its box is %.2f x %.2f mm against %.2f x %.2f mm"
+                               % (b.name, b.copy_of, b.box.w, b.box.h, t.box.w, t.box.h))
         seen = {}
         for b in self.blocks.values():
             for r in ((b.main,) if b.main else ()) + tuple(b.refs):
@@ -150,6 +164,8 @@ class BlockReport:
     pin_distance: dict = field(default_factory=dict)  # support ref -> (owner, pin, mm pad to pin)
     owners_balanced: dict = field(default_factory=dict)  # ref -> owner given here (shared-rail parts)
     twin_swaps: int = 0                                # identical parts exchanged afterwards (swap_twins)
+    support_swaps: dict = field(default_factory=dict)  # passives moved towards their pins (swap_supports)
+    copies: dict = field(default_factory=dict)         # copy block -> {"copied": n, "placed_own": [refs]}
 
     def summary(self) -> dict:
         d = sorted(v[2] for v in self.pin_distance.values())
@@ -335,7 +351,8 @@ class _Grid:
         if key not in self._masks:
             m = np.zeros((self.ny, self.nx), dtype=np.uint8)
             for k in self.keepouts:
-                if k.side in (side, "both") and height > k.max_height_mm:
+                # max_height 0 closes the area to every part, also one whose height is unknown (read as 0.0)
+                if k.side in (side, "both") and (k.max_height_mm <= 0 or height > k.max_height_mm):
                     i0, j0, i1, j1 = self.cells(k.box)
                     m[j0:j1, i0:i1] = 1
             for b in self.blocks.values():
@@ -343,11 +360,14 @@ class _Grid:
                     i0, j0, i1, j1 = self.cells(b.box)
                     m[j0:j1, i0:i1] = 1
             if outside_blocks_except is not None:
-                m |= self.inblock[side]
+                # every other block closed; the own block's box opened in that layer only, so the keep-outs and
+                # height limits inside it stay closed (zeroing m itself erased them: parts were placed in keep-outs)
+                others = self.inblock[side].copy()
                 own = self.blocks.get(outside_blocks_except)
                 if own is not None and own.side == side:
                     i0, j0, i1, j1 = self.cells(own.box)
-                    m[j0:j1, i0:i1] = 0
+                    others[j0:j1, i0:i1] = 0
+                m |= others
             self._masks[key] = m
         return self._masks[key]
 
@@ -397,6 +417,60 @@ def _mates_together(refs, mate) -> list:
         if m in refs and m not in seen:
             out.append(m)
             seen.add(m)
+    return out
+
+
+def match_copy(design, template: list, copy: list, rounds: int = 6) -> dict:
+    """``{copy ref: template ref}`` for two blocks of the same circuit (repeated channels), from connectivity
+    alone, so nothing depends on how the parts or nets are named.
+
+    Each part starts labelled by value and footprint; each net by its name when both blocks use it (a rail,
+    ground, a bus shared by the channels) and otherwise anonymously, by how many pins of the block it joins and
+    whether it leaves the block. The labels are refined a few rounds (each part from its pins' nets, each net
+    from its parts and pins), so two parts end with the same label when they play the same role in their
+    channel. Parts with equal labels are paired in reference order, which is a stable choice between parts that
+    are interchangeable (parallel capacitors). Parts with no partner are left out: the caller places them as
+    usual. Labels are compared within one process only."""
+    from bdgen.model import natural_key
+
+    def pins_of(refs):
+        out = {}
+        for r in refs:
+            for n in design.nets_on(r).values():
+                for c in n.connections:
+                    if c.ref == r:
+                        out.setdefault(r, []).append((c.pin, n.name))
+        return out
+    tp, cp = pins_of(template), pins_of(copy)
+    shared = {n for v in tp.values() for _, n in v} & {n for v in cp.values() for _, n in v}
+
+    def labels(refs, pins):
+        inst = design.instances
+        pc = {r: hash(("part", inst[r].value, inst[r].footprint or "")) for r in refs}
+        members = {}
+        for r, ps in pins.items():
+            for pin, n in ps:
+                members.setdefault(n, []).append((r, pin))
+        nc = {n: hash(("shared", n) if n in shared else
+                      ("local", len(m), len(design.nets[n].connections) > len(m))) for n, m in members.items()}
+        for _ in range(rounds):
+            pc = {r: hash((pc[r], tuple(sorted((pin, nc[n]) for pin, n in pins.get(r, ()))))) for r in refs}
+            # a net both blocks use keeps its name as its label: which of its parts fall in each block can differ
+            # (shared pull-ups placed with one channel) and must not make the channels look different
+            nc = {n: nc[n] if n in shared else hash((nc[n], tuple(sorted((pc[r], pin) for r, pin in m))))
+                  for n, m in members.items()}
+        return pc
+    tl, cl = labels(template, tp), labels(copy, cp)
+    by_t, by_c = {}, {}
+    for r, lab in tl.items():
+        by_t.setdefault(lab, []).append(r)
+    for r, lab in cl.items():
+        by_c.setdefault(lab, []).append(r)
+    out = {}
+    for lab, cs in by_c.items():
+        ts = sorted(by_t.get(lab, ()), key=natural_key)
+        for c, t in zip(sorted(cs, key=natural_key), ts):
+            out[c] = t
     return out
 
 
@@ -706,7 +780,9 @@ class _Placer:
             # largest first, but the parts that must sit at their pin (series parts in a signal path, inductors,
             # ESD: priority 1) before all others in every order (placed by size, a SerDes link's AC caps came
             # 156th in their block, with the room at the PHY's pins long taken)
-            rest.sort(key=lambda r: (priority(self.d, r) > 1, -self.ctx.keepout[r].area, r))
+            # then power-stage parts and capacitors (2, 3) before the rest, so decoupling takes the spots at the pins
+            # before dividers and pull-ups do (largest first had a 1,000-part board's median passive 10 mm away)
+            rest.sort(key=lambda r: (priority(self.d, r) > 1, priority(self.d, r) > 3, -self.ctx.keepout[r].area, r))
         main_xy = self.centre(blk.main) if blk.main in self.placed else None
         targets = {}
         for r in rest:
@@ -736,6 +812,42 @@ class _Placer:
                 fails.append(r)
         return fails, main_failed
 
+    def place_copy(self, blk: Block, todo: list, template: Block, mapping: dict) -> list:
+        """Put each part of a copy block where its template partner sits, shifted by the offset between the two
+        boxes, same rotation and side, when that spot is inside the block and free (other parts, keep-outs,
+        holes, and the other side under any through-hole pin). Returns the parts not placed that way."""
+        dx, dy = blk.box.x0 - template.box.x0, blk.box.y0 - template.box.y0
+        inside = blk.box.grow(self.plan.grid_mm + 1e-6)
+        tin = template.box.grow(self.plan.grid_mm + 1e-6)
+        left = []
+        for r in sorted(todo, key=lambda q: (not _active(q), q)):
+            t = mapping.get(r)
+            p = self.placed.get(t) if t else None
+            if p is None or p.side != blk.side or not tin.contains(self.crt[t]):
+                left.append(r)
+                continue
+            x, y = p.x + dx, p.y + dy
+            b = self.local(r, p.side, p.rotation)
+            crt = Box(x + b.x0, y + b.y0, x + b.x1, y + b.y1)
+            ok = inside.contains(crt) and self.grid.box_free(p.side, crt)
+            if ok:
+                i0, j0, i1, j1 = self.grid.cells(crt)
+                ok = not self.grid.keepout_mask(p.side, self.ctx.height[r][0])[j0:j1, i0:i1].any()
+            if ok:
+                other = BOTTOM if p.side == TOP else TOP
+                for pd in self.ctx.geom[r].pads:
+                    if pd.through:
+                        cx, cy = geo.transform(pd.x, pd.y, x, y, p.rotation, p.side == BOTTOM)
+                        q = max(pd.drill, max(pd.w, pd.h)) / 2
+                        if not self.grid.box_free(other, Box(cx - q, cy - q, cx + q, cy + q)):
+                            ok = False
+                            break
+            if ok:
+                self.commit(r, p.side, p.rotation, x, y, note="copy of %s" % t)
+            else:
+                left.append(r)
+        return left
+
     def run(self, member: dict) -> tuple:
         plan = self.plan
         for ref, p in plan.fixed.items():
@@ -745,11 +857,20 @@ class _Placer:
             if r not in plan.fixed:
                 by_block.setdefault(b, []).append(r)
         overflow, too_small = [], []
-        # top blocks first, so the parts under a block find their owners already placed
-        order = sorted(by_block, key=lambda b: (plan.blocks[b].side == BOTTOM, b))
+        self.copies = {}
+        # top blocks first, so the parts under a block find their owners already placed; a copy after its template
+        order = sorted(by_block, key=lambda b: (plan.blocks[b].side == BOTTOM, bool(plan.blocks[b].copy_of), b))
         for name in order:
             blk = plan.blocks[name]
             todo = sorted(r for r in by_block[name] if r not in self.placed)
+            if not todo:
+                continue
+            if blk.copy_of:
+                tmpl = plan.blocks[blk.copy_of]
+                mapping = match_copy(self.d, by_block.get(blk.copy_of, []), todo)
+                left = self.place_copy(blk, todo, tmpl, mapping)
+                self.copies[name] = {"copied": len(todo) - len(left), "placed_own": sorted(left)}
+                todo = left               # the rest are placed as usual, round the copied parts
             if not todo:
                 continue
             best = None
@@ -803,6 +924,9 @@ class _Placer:
         return [r for r in overflow if r not in unplaced], unplaced, too_small
 
 
+SWAP_ROUNDS = 8
+
+
 def swap_twins(design, ctx: LayoutContext, placed: dict, member: dict, crt: dict = None, skip_blocks=()) -> int:
     """Exchange the places of identical parts on lines to a connector (same footprint, same block, same side)
     wherever that shortens the way from each to its connector pins.  Parts are placed one by one, each at the
@@ -852,9 +976,11 @@ def swap_twins(design, ctx: LayoutContext, placed: dict, member: dict, crt: dict
     for refs in groups.values():
         if len(refs) < 2:
             continue
-        improved = True
-        while improved:
-            improved = False
+        # bounded: a pair's cost depends on where the other members are (a net without a connector measures to
+        # its other parts), so the sum is not monotone and an unbounded loop cycled for good (7 h, 2026-11)
+        improved, rounds = True, 0
+        while improved and rounds < SWAP_ROUNDS:
+            improved, rounds = False, rounds + 1
             for i in range(len(refs)):
                 for j in range(i + 1, len(refs)):
                     a, b = refs[i], refs[j]
@@ -871,6 +997,114 @@ def swap_twins(design, ctx: LayoutContext, placed: dict, member: dict, crt: dict
                     else:
                         placed[a], placed[b] = pa, pb
     return swaps
+
+
+SUPPORT_SWAP_MM = 30.0      # farthest apart two parts may be to exchange places
+SUPPORT_SWAP_S = 120.0      # time budget for the whole pass
+
+
+def swap_supports(design, ctx: LayoutContext, placed: dict, crt: dict = None, skip_refs=(), max_mm=SUPPORT_SWAP_MM,
+                  budget_s=SUPPORT_SWAP_S) -> dict:
+    """Exchange the places of passive parts with the same footprint on the same side wherever that brings them
+    closer to the pins they connect to. Parts are placed largest first, each at the free spot nearest its target, so
+    the small parts take whatever is left: on a 1,000-part board the median resistor or capacitor ended 9-10 mm from
+    the pin it serves, though most sat in the right block. Swapping identical footprints changes nothing that is
+    occupied, so no legality is at stake.
+
+    Cost of a part: per net (ground left out), the distance from its pad to the nearest other pad on the net; on a
+    net of more than 12 pads (a rail), to its owner's pad on that net only (decoupling at the pin it serves), or
+    nothing if the owner has none. A swap is kept only if the summed cost of the two parts and of every part whose
+    cost they change (the other parts on their small nets) falls: the sum then falls with every swap, so the pass
+    ends (pairwise costs alone cycled for 7 hours in swap_twins, 2026-11). Returns {"swaps", "rounds", "before",
+    "after", "timed_out"} (costs in mm)."""
+    import time
+    t0 = time.time()
+
+    def pad_xy(ref, pl, pin):
+        pad = ctx.pads[ref].get(pin)
+        return geo.transform(pad.x, pad.y, pl.x, pl.y, pl.rotation, pl.flipped) if pad is not None else None
+
+    owner = {}
+    terms = {}          # ref -> [(my pin, net, others: [(ref, pin)])]
+    for ref in placed:
+        if _active(ref):
+            continue
+        own = _owner(design, ref)
+        owner[ref] = own
+        t = []
+        for n in design.nets_on(ref).values():
+            if _ground(n.name):
+                continue
+            mine = [c.pin for c in n.connections if c.ref == ref]
+            if len(n.connections) <= 12:
+                others = [(c.ref, c.pin) for c in n.connections if c.ref != ref and c.ref in placed]
+            else:
+                others = [(c.ref, c.pin) for c in n.connections if c.ref == own and own in placed]
+            if others:
+                t += [(p, n.name, others) for p in mine]
+        terms[ref] = t
+    # who depends on whom: a part's cost changes when a part on one of its small nets moves
+    deps = {}
+    for ref, t in terms.items():
+        for _p, _n, others in t:
+            for o, _ in others:
+                deps.setdefault(o, set()).add(ref)
+
+    def cost(ref):
+        total = 0.0
+        pl = placed[ref]
+        for pin, _n, others in terms.get(ref, ()):
+            me = pad_xy(ref, pl, pin)
+            if me is None:
+                continue
+            best = None
+            for o, op in others:
+                q = pad_xy(o, placed[o], op)
+                if q is not None:
+                    dd = math.hypot(q[0] - me[0], q[1] - me[1])
+                    best = dd if best is None or dd < best else best
+            total += best or 0.0
+        return total
+
+    groups = {}
+    for ref, pl in placed.items():
+        if ref in skip_refs or pl.locked or pl.note == "via grid" or not terms.get(ref):
+            continue
+        inst = design.instances[ref]
+        groups.setdefault((pl.side, inst.footprint or inst.part.footprint), []).append(ref)
+    before = sum(cost(r) for g in groups.values() for r in g)
+    swaps = rounds = 0
+    timed_out = False
+    improved = True
+    while improved and not timed_out:
+        improved, rounds = False, rounds + 1
+        for refs in groups.values():
+            for i in range(len(refs)):
+                if time.time() - t0 > budget_s:
+                    timed_out = True
+                    break
+                a = refs[i]
+                for j in range(i + 1, len(refs)):
+                    b = refs[j]
+                    pa, pb = placed[a], placed[b]
+                    if abs(pa.x - pb.x) > max_mm or abs(pa.y - pb.y) > max_mm:
+                        continue
+                    affected = {a, b} | deps.get(a, set()) | deps.get(b, set())
+                    now = sum(cost(r) for r in affected)
+                    placed[a] = Placement(a, pb.x, pb.y, pb.rotation, pb.side, note=pb.note)
+                    placed[b] = Placement(b, pa.x, pa.y, pa.rotation, pa.side, note=pa.note)
+                    if sum(cost(r) for r in affected) < now - 0.05:
+                        swaps += 1
+                        improved = True
+                        if crt is not None and a in crt and b in crt:
+                            crt[a], crt[b] = crt[b], crt[a]
+                    else:
+                        placed[a], placed[b] = pa, pb
+            if timed_out:
+                break
+    after = sum(cost(r) for g in groups.values() for r in g)
+    return {"swaps": swaps, "rounds": rounds, "before": round(before, 1), "after": round(after, 1),
+            "timed_out": timed_out}
 
 
 def place_blocks(design, plan: BlockPlan, board: Board, ctx: LayoutContext = None) -> tuple:
@@ -912,9 +1146,16 @@ def place_blocks(design, plan: BlockPlan, board: Board, ctx: LayoutContext = Non
                 or pl.try_place(r, BOTTOM, whole, tgt)):
             rep.unplaced.append(r)
 
-    # not under the BGAs: there a pad may sit on a fan-out via site of its own net, which its twin's net is not
+    # not under the BGAs: there a pad may sit on a fan-out via site of its own net, which its twin's net is not;
+    # not in repeated channels either, which must stay identical to each other
+    rep.copies = getattr(pl, "copies", {})
+    repeated = {n for n, b in plan.blocks.items() if b.copy_of} | {b.copy_of for b in plan.blocks.values() if b.copy_of}
     rep.twin_swaps = swap_twins(design, ctx, pl.placed, member, pl.crt,
-                                skip_blocks={n for n, b in plan.blocks.items() if b.under_bga})
+                                skip_blocks={n for n, b in plan.blocks.items() if b.under_bga} | repeated)
+    # every passive towards the pins it serves; not under BGAs (via grid) nor in repeated channels (kept identical)
+    keep = {n for n, b in plan.blocks.items() if b.under_bga} | repeated
+    rep.support_swaps = swap_supports(design, ctx, pl.placed, pl.crt,
+                                      skip_refs={r for r, b in member.items() if b in keep})
 
     for name, blk in plan.blocks.items():
         refs = [r for r, b in member.items() if b == name]
@@ -1053,7 +1294,7 @@ def bga_site_conflicts(design, ctx: LayoutContext, plan: BlockPlan, placements: 
 # ---------------------------------------------------------------------------- plan from data
 
 _BLOCK_KEYS = ("box_mm", "side", "main", "anchor", "refs", "rotation", "support_block", "max_height_mm",
-               "under_bga", "escape_ring_mm", "note")
+               "under_bga", "escape_ring_mm", "copy_of", "note")
 
 
 def plan_from_dict(doc: dict) -> BlockPlan:
@@ -1083,7 +1324,7 @@ def plan_from_dict(doc: dict) -> BlockPlan:
                                      else b.get("anchor", "c")), refs=tuple(b.get("refs", ())),
                              rotation=b.get("rotation"), support_block=b.get("support_block", ""),
                              max_height_mm=b.get("max_height_mm"), under_bga=tuple(b.get("under_bga", ())),
-                             escape_ring_mm=b.get("escape_ring_mm"),
+                             escape_ring_mm=b.get("escape_ring_mm"), copy_of=b.get("copy_of", ""),
                              note=b.get("note", ""))
     keepouts = []
     for k in doc.get("keepouts") or ():

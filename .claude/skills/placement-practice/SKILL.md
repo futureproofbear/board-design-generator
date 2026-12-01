@@ -88,6 +88,8 @@ own a part of the board.
 | A part in no declared block | reported | `FloorPlan.unassigned`; placed unconstrained rather than given an invented home |
 | **Blocks placed to suit the routing channels between them** | **missing** | the cut objective makes them adjacent; nothing reserves a channel |
 | **Region shapes other than rectangles** | **missing** | slicing floorplan, so L-shaped blocks are not expressible |
+| Repeated channels placed identically | declared | `Block.copy_of` (block placer): matched by connectivity (`match_copy`), same-size boxes; see `knowledge/placement.md` |
+| **Repeated channels routed identically** | **missing** | route the template's critical nets, then copy its copper: not built yet (KiCad's multichannel repeat-layout can do it by hand) |
 
 **Why no netlist objective could have done this.** `graph.build(ignore_power=
 True)` drops rail and plane nets, so a regulator and its output capacitor -- who

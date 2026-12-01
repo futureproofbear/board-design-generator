@@ -40,3 +40,27 @@ anode" (a shunt reference's third pin) therefore needs a symbol with that pin ty
 symbol the tie is drawn but the pad stays unconnected on the PCB. Compare the netlist KiCad exports with the
 design's own netlist pin by pin after every generation: that check found it, ERC did not. **measured**
 
+Regenerating the schematics to check that the committed files are current shows every file as changed even
+when nothing is: date stamps, the KiCad version written into the ERC report, ERC UUIDs, and the absolute
+library paths in the generated library tables (a git worktree has another path) all move. Compare with those
+normalised (or look only at netlist connectivity and symbol content), and restore the committed copies after
+a check run so the metadata does not end up in a commit. **measured** (a private design, 2026-11: 120 files
+"changed", none in content)
+
+
+## A net label on every pin is correct and unreadable: draw for the reader, check against the netlist
+
+A generated sheet that connects every pin through a label passes ERC and netlist checks and still cannot be
+reviewed: nobody can follow a circuit through 200 labels. For a review document, place every part by hand
+(coordinates in code), wire each support part to the pin it serves, keep the power path left to right, and use
+a label only where a wire would cross another or the net leaves the sheet. Then make two checks run on every
+generation: KiCad's exported netlist must equal the design netlist net by net (as pin sets), and a drawing
+check (wire crossings, wires through part, label and text boxes, box overlaps) must report nothing. The
+drawing check is what makes a hand layout converge; without it each fix moved a clash somewhere else.
+**measured** (Kaki-EPS MPPT 1, 2026-11: 84 parts; first pass 39 drawing findings and one short through a
+label, final 0 and 0)
+
+KiCad turns a symbol's fields with the symbol. For horizontal reference and value text, write the field
+angle 0 on a symbol at 0 or 180 degrees and 90 on one at 90 or 270 degrees; the displayed justification is
+mirrored on symbols at 90 and 180 degrees (so write the opposite of what you want there). Field positions
+are absolute sheet coordinates. **measured** (KiCad 10.0.6 PDF export, all four rotations x both angles)
