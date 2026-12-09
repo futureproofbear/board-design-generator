@@ -41,3 +41,24 @@ no net renamed. ERC no worse. Change the generator, never the generated `.kicad_
       font does not misread at PDF zoom.
 - [ ] Any note that makes a claim about the circuit (a line undriven, a part DNP) checked against the
       netlist before it stays.
+
+## Standards and conventions reviewers expect
+
+Formal references: graphic symbols IEEE 315 / ANSI Y32.2 or IEC 60617 (pick one, KiCad's library is mostly
+IEC); reference designators IEEE 200 / ASME Y14.44; document structure, title blocks and cross-references
+IEC 61082-1.
+
+- [ ] One symbol convention throughout (IEC: rectangle resistors; no mixed IEEE zigzags).
+- [ ] Standard reference prefixes (R, C, L, D, Q, U, J, TP, FB, Y ...).
+- [ ] Signal flow left to right, higher voltage at the top, ground at the bottom; one function per sheet.
+- [ ] A junction dot on every T; no four-way junctions (stagger into two T's); no dangling wire ends;
+      wires on the 1.27 mm grid.
+- [ ] Off-sheet signals as labels with sheet cross-references; supplies as power symbols; every unused
+      pin marked no-connect.
+- [ ] Each part with reference, value, the rating that matters (voltage, tolerance, dielectric) and DNP
+      status; decoupling grouped at its IC's supply pins; pull-ups at the pin they serve.
+- [ ] Meaningful net names; active-low marked one way (`_N`); pairs `_P`/`_N` and only real pairs.
+- [ ] Title block on every sheet: title, "sheet N of M", revision, date, drawn by, checked by (left for the
+      reviewer); a revision table on the first sheet.
+- [ ] Review aids: block diagram first, power tree, reset and clock overview, connector pin-out tables,
+      build-options (fitted or DNP per build) table, test points shown.
