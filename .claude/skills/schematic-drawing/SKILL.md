@@ -62,3 +62,17 @@ IEC 61082-1.
       reviewer); a revision table on the first sheet.
 - [ ] Review aids: block diagram first, power tree, reset and clock overview, connector pin-out tables,
       build-options (fitted or DNP per build) table, test points shown.
+
+## Generator tells: vendors read these as machine-made
+
+Fabricators and layout vendors read the schematic too, and judge the design by it. Before any PDF goes out,
+sweep for artefacts a human designer would not leave:
+
+- [ ] Power flags (PWR_FLAG) on the rail's wire where the rail is sourced (eFuse, switch or regulator
+      output, ferrite, connector pin), never in a separate "ERC flags" block; no flag on a net that
+      already has a driver.
+- [ ] No helper or bookkeeping blocks, no generator stamp, no review IDs or repo paths, no changelog notes.
+- [ ] No part drawn as an island of label stubs; no auto net names (Net-(...)) shown.
+- [ ] Spacing follows the circuit, not one rigid grid; callouts say something the value does not.
+- [ ] No note repeated on many pages; no-connect markers on genuinely unused pins only.
+- [ ] Reference numbers run in reading order within a page where the board allows renumbering.
