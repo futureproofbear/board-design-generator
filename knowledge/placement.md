@@ -114,3 +114,8 @@
   protection, so that neither side can assert the line, or load it, while it is unpowered. One driver
   powered from one rail holds the line low or leaks through its input clamps when that rail is off.
   *reference: logic vendors' Ioff notes; observed in a review, 2026-11*
+- **On a through-via-only board every via costs a site on every layer.** On a private 14-layer board the
+  last open connections were sealed at their ends by via-site shortage, while the fields between were only
+  about 35% full. Reserve a via site per signal pin of every dense part at placement time, and keep a
+  part's other-side neighbours off its pads, so an in-pad or dog-bone via stays possible. *measured, a
+  private design, 2026-12*

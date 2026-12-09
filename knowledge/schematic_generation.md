@@ -57,3 +57,51 @@
   sees nothing wrong. Generate shared-line parts outside the loop; the `erc.parallel_pullup` rule flags two or
   more resistors from one signal net to the same rail. It also found a duplicated pull-up in this
   framework's own example. *measured, a private design, 2026-11*
+
+## Drawing quality, measured
+
+Learned on a private 40-page A3 schematic, 2026-12, which an owner review found cluttered: overlapping
+text, wires through labels, notes full of internal references.
+
+- **Measure where KiCad puts text; do not assume it.** The generator assumed reference and value text sits
+  on its anchor line; KiCad centres it, so every field landed about 1 mm lower than planned. Label and power
+  name heights, character widths and the offset of global-label page lists were also off. Measured against
+  a PDF export and corrected, that alone removed about two thirds of the overlaps. *measured*
+- **Check the drawing with numbers, every regeneration.** Two checks, both run on the exported PDF and the
+  `.kicad_sch` files:
+  - text over text: words from the PDF whose boxes intersect (drop KiCad's duplicate text layer first:
+    the same word at the same place twice);
+  - wires: a wire through a text box or a symbol body, a wire crossing not at a junction, collinear wires
+    on top of each other, a wire running along a block frame, text outside the page frame, and a label or
+    text within 0.5 mm of another net's pin end.
+  Before the fixes: 189 text overlaps, 245 wires through text, 26 crossings, 41 wires along frames. After:
+  0 in every column. *measured*
+- **Never route a wire across another; use labels.** A connection that would need a crossing gets a net
+  label at both ends. Global labels sit at the end of a short stub, never across a wire. Power symbols turn
+  away from wires and nearby text, and a second copy of the same rail on one wire run is dropped.
+  *measured*
+- **Keep the pin field clear.** Reserve the area of an IC's pins with their numbers and names, so no other
+  text or wire enters it; make generated symbols wide enough that left and right pin names on one row do
+  not collide.
+- **Give banks room.** Decoupling and pull-resistor banks at a pitch where each value is clear of the next
+  part; wrap a bank or an IC group wider than the page onto a second row. A symbol with a 2.54 mm pin pitch
+  (a DRAM) limits how far its labels can spread: stagger them on two columns of stubs.
+- **The drawing carries only what a reviewer needs at that spot.** Short callouts (one fact, 12 words or
+  fewer) next to the part: rail voltage or current limit, default pull state, "DNP", connector key notes.
+  Move analysis summaries, timing and threshold explanations, repo paths and review or issue IDs to a
+  design-notes file with one section per sheet, word for word, so nothing is lost. *owner review*
+- **No generator stamp on the sheets; fill the title block.** Put the build provenance in the schematic
+  README; give every sheet a date, a revision and a clean title. A title too long for the title block runs
+  past the frame: shorten the title-block text, not the sheet name (renaming a sheet renames its local nets).
+- **Remove history from the drawing.** Notes about deleted parts and removed connectors read as a changelog;
+  the drawing shows the current design only. Net names that carry history stay unless the netlist may change.
+- **Proofread, and check the font.** Reviewers misread KiCad's thin stroke font at PDF zoom ("rails" as
+  "ralls", "I²C" as "12C"); a slightly larger note size helps. Write terms one way everywhere (eFuse, I²C in
+  prose; net names unchanged).
+- **A drawing change must leave the netlist identical.** Compare parts, references, values, fields and the
+  pins of every net before and after; references must not change, because the board depends on them. ERC
+  no worse. *measured: three drawing rounds, netlist identical each time*
+- **Check a note's claim against the circuit before keeping it.** A note that said a reset line was undriven
+  while another page showed a driver was checked by tracing every driver, pull and power-up state; the note
+  was right (open-drain drivers only, a defined default). Keep the note as a part note and put the trace in
+  the design notes.

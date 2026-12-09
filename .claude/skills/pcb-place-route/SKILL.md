@@ -1374,3 +1374,25 @@ Read the vendor `.kicad_dru` and enumerate *every* constraint that governs the
 geometry you are computing. For two vias that is three rules, and the
 same-net one (0.254 mm) is far looser than the different-net one — which the
 grid already honours for free, because `viak` records the owning net.
+
+## Finishing the last nets: check the tools before the board
+
+On a 14-layer through-via board the last 21 open connections took about 25 rounds, and most stalled
+rounds were tool defects or wrong diagnoses (details and numbers in `knowledge/routing_completion.md`,
+"The last twenty"). Before concluding that the board is full:
+
+1. **Measure the field's fill and the via sites at each end.** A field about 35% full with sealed ends is an
+   escape problem: work each end (small via, shift one track, move a via, a short neck between pads), not
+   region rip-up.
+2. **Run the uncapped two-ended reach on the whole board,** not the router's box. A search box of the ends
+   plus a few millimetres reports walls that are not there.
+3. **Start and finish on the net's whole island:** every same-net via and through-hole pad, every layer.
+4. **Detect pairs by partner, never by name suffix.** `_N` alone marks an active-low line, not a pair half.
+5. **Own-net pins are hard obstacles** in rip-up, with an escape keep-out at crowded victim ends; re-lay a
+   many-pad victim whole (never a plane or GND net); keep a net's BGA fan-out when re-laying it.
+6. **Reconcile an edit set over several opens** so copper it laid earlier in the same run is removed.
+7. **Prefer a corridor search** (the path crossing the fewest movable items, as waypoints) to region
+   rip-up; region rip-up in a field with length-capped lines came out net-negative every time.
+8. **Decide the length-cap deviation policy early,** from the count of lines already over the cap.
+9. **Judge any other router on the same measure from the same start,** and record its limits (memory,
+   via sizes) with the result.

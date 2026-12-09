@@ -450,3 +450,17 @@ completion over seven placements, sign flipping against the impedance-class
 count. Across those placements `via_sites` spans 65.08–65.38% while completion
 spans 65.0–69.5%. **Placements differ in where the room is, not how much**, and
 no scalar over bins carries that. Screen by routing.
+
+## On a through-via board, place for via sites, not just for channels
+
+Every through via takes a site on every layer, so a dense part's escape depends on via sites next to its
+pins, which only placement can leave free. On a 14-layer through-via board the last open connections were
+all sealed at an end while the fields they crossed were about 35% full. When placing:
+
+- [ ] each signal pin of a BGA, QFN or fine-pitch connector has a via site within 1 mm (dog-bone or in-pad),
+      counted on the placed board, before routing starts;
+- [ ] no part on the other side sits over a pad that may need an in-pad via;
+- [ ] passives on long single-ended nets have a via site per pin;
+- [ ] decoupling and pull banks are spread so their fan-out vias do not fence the IC they serve.
+
+See `knowledge/placement.md` and `knowledge/routing_completion.md` ("The last twenty").
