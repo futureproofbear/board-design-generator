@@ -31,6 +31,13 @@ no net renamed. ERC no worse. Change the generator, never the generated `.kicad_
 - [ ] Global labels at the end of a short stub; power symbols turned away from wires and text.
 - [ ] IC pin fields kept clear of other text and wires; symbols wide enough for both pin-name columns.
 - [ ] Decoupling and pull banks at a pitch where each value is clear of its neighbour; wide groups wrap.
+- [ ] Each decoupling capacitor next to the supply pin of the IC it serves, with a short wire from the pin.
+      A one- or two-capacitor rail (a single-gate logic IC, a buffer) hangs off its VCC pin. Place the
+      bank against the IC body, not at the corner of the block's bounding box: that rule put lone 100 nF
+      capacitors 45 mm from their gates on a private design. *measured, 2026-12*
+- [ ] No part joined to its circuit only through power symbols or net names far from the part it serves.
+      Measure it on every regeneration: the distance from each rail-to-ground capacitor to the nearest
+      supply pin on its rail, and parts with no wire except to power symbols.
 - [ ] Callouts of 12 words or fewer, one fact each, next to the part they describe.
 - [ ] No analysis summaries, repo paths, review or issue IDs on the drawing: they go, word for word, into a
       design-notes file with one section per sheet.
@@ -73,6 +80,8 @@ sweep for artefacts a human designer would not leave:
       already has a driver.
 - [ ] No helper or bookkeeping blocks, no generator stamp, no review IDs or repo paths, no changelog notes.
 - [ ] No part drawn as an island of label stubs; no auto net names (Net-(...)) shown.
+- [ ] No lone capacitor between a rail symbol and ground, far from any IC: the reader cannot tell what it
+      decouples.
 - [ ] Spacing follows the circuit, not one rigid grid; callouts say something the value does not.
 - [ ] No note repeated on many pages; no-connect markers on genuinely unused pins only.
 - [ ] Reference numbers run in reading order within a page where the board allows renumbering.

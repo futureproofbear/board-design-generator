@@ -56,6 +56,15 @@ took a dense power area from 37 to 26 open connections. *measured, 2026-11*
    `tools/part_remove.py` removes it and lists the copper that only served it as `board_edit.py`
    operations, to read before applying. *measured: four parallel pull-ups removed with their copper, one
    open connection less, no dangling copper left*
+5. **Swap the pin** when the end is a programmable-logic or processor I/O ball inside a walled pocket:
+   move the signal to a free ball of a compatible bank whose escape is open, on a copy of the board (old
+   ball to no-connect, its U-side stub removed, new ball to the net), then route. Before proposing one:
+   - check that the I/O constraint file (PDC, XDC, QSF) matches the pin map and the routed board's pads.
+     Generated constraints lag the schematic: on a private design six signals had moved and six had been
+     removed on the board while the constraint file still had the old pins; *measured, 2026-12*;
+   - prove every swap legal in the vendor tool (a pin-placement build with the moved constraints), not by
+     reading the package table;
+   - a moved ball can free a neighbour's exit, so test the swaps together as well as one at a time.
 
 ## Order of the passes
 
