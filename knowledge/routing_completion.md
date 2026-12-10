@@ -182,3 +182,94 @@ Record the new hash after the write.
   to the new DRC count reported 178 "new DRC errors" when DRC itself had none. An advisory such as "other
   nets on a high-speed layer" is worth showing only by distance to the high-speed traces, not by layer
   alone. *observed*
+
+## The last twenty: lessons from the final rounds
+
+Learned on a private 14-layer, through-via-only board with about 880 parts, 2026-12, going from 171 to 17
+open connections over about 25 rounds. Most rounds that stalled did so because of a tool defect or a wrong
+diagnosis, not because the board was full.
+
+### Diagnose before routing
+
+- **Measure how full the field is before blaming congestion.** The field the last opens crossed was about
+  35% full on each layer; every open was sealed at an *end* (no via site next to the pad or ball), not
+  blocked in the middle. Region rip-ups aimed at "congestion" failed for five rounds; per-end escape work
+  closed nets in the next two. Count fill per layer in the field and via sites within 1 mm of each end
+  first. *measured, a private design, 2026-12*
+- **A router's search box can report a wall that is not there.** A router that searches the ends' bounding
+  box plus 3 mm said "no path" for nets that had to leave round the end of a connector's pin row or around a
+  part. With the box widened, or a corridor search over the whole board, most "walled" nets in two areas had
+  paths. Run the uncapped two-ended reach check (see the routing skill) on the whole board, not the box.
+  *measured*
+- **Start and goal nodes are the net's whole copper island on every layer.** A router that started only from
+  the pad, on the pad's layer, reported a pin as sealed (719 reachable cells) when the net's existing through
+  via next to it reached the field. Treat every same-net via and through-hole pad as a start or goal on all
+  layers. *measured: two nets closed as soon as the router started from their vias*
+- **Do not detect differential pairs by name suffix.** The tools treated every net ending in `_N` as a pair
+  half: active-low single-ended nets (chip selects, resets) got the large pair via and could never be ripped
+  up. One BGA "pocket" reported as sealed had a free small-via site in the pad all along. A pair is a net
+  whose `_P`/`_N` partner exists (or a KiCad diff-pair class), nothing else. *measured: fixing it closed a
+  net with no copper moved*
+- **A pin between pads with a sub-trace gap leaves only round the row ends.** A 1.25 mm pitch through-hole
+  header with 0.95 mm pads leaves 0.30 mm between pads: no 0.12/0.10 mm track passes on any layer, so its
+  inner-row pins must exit at the row ends or through a 0.09 mm neck under the same rule as a BGA neck-down.
+  *measured, a private design, 2026-12*
+
+### Router defects that look like a full board
+
+- **Own-net pins must be hard obstacles in rip-up.** A rip-up router that treated the victim's own pins as
+  soft walked over the same end on every retry and failed with "pinned-out". Fixes: pins hard; a 0.3 mm
+  escape keep-out at each crowded victim end (dropped once if it seals the target); re-lay victims tightest
+  end first; count a T-junction on a victim as a chain end. *measured: no run failed "pinned-out" after*
+- **Re-lay a many-pad victim whole.** Splitting a bus-like victim (SPI clock, I²C) into chains failed as
+  "complex victim"; re-laying the whole net (never a plane or GND net) worked. *measured*
+- **An edit set built over several opens must remove its own earlier copper.** An applier that removes only
+  copper already on the board leaves a victim laid earlier in the same run under its own re-lay: 23 shorts,
+  12 crossings and 10 clearance errors in one region. Reconcile the edit set (net out adds and removes)
+  before applying. *measured*
+- **Keep a net's BGA fan-out when re-laying it.** Taking the fan-out up with the net left the ball with no
+  legal via site at all; rip the net but keep its escape via, then route on fixed copper without moving
+  other nets. That re-laid a safety line 1.70x -> 1.39x where rip-up of other nets had failed. *measured*
+
+### What worked and what did not
+
+- **Region rip-up is net-negative in a field that carries length-capped lines.** Three region runs (a full
+  box, half boxes, a pre-pass for the capped lines) all ended worse (21 -> 30 open). With each cut capped line
+  held to its original length, the shortening the uncapped run had shown went away. *measured, 2026-12*
+- **A corridor search beats rip-up for the last nets.** Find the path that crosses the fewest movable items
+  (a cost per item, uncapped), turn it into waypoints, and route between them with the ordinary router. It
+  closed two opens and shortened four length-capped lines (3.33x -> 1.84x, 1.88x -> 1.45x, 1.82x -> 1.42x,
+  1.63x -> 1.40x) with no part moved, after placement moves had been planned for the same area. *measured*
+- **A route inside a pour is a slot, not a notch.** Before allowing a signal across a supply pour, run a
+  least-pour path (a cost per cell inside the pour) and measure the length inside: 39 mm inside two rails'
+  pours split both (four new power opens). A notch is a few millimetres at an escape; anything longer needs
+  a different layer or the pours re-planned. *measured*
+- **An in-pad via on a passive needs the other layers checked, not just the pad.** A plan to move a ground
+  via into a 0402 capacitor's pad failed because another part's pin sat over the pad on the top side and two
+  tracks crossed it on inner layers. *measured*
+
+### Length-capped lines
+
+- **A length cap turns every line it applies to into a wall.** Lines that may not get longer cannot move out
+  of another net's way. Decide the deviation policy before the last rounds: count the lines already over
+  the cap, then judge a new near-limit route against them. On the private board about 20 carried lines were
+  over 1.5x (worst 3.6x) while new routes at 1.61x and 1.64x were being refused; the owner accepted the two
+  as recorded deviations, with a rule to shorten every line over 2x before fabrication. An open net blocks
+  the build; a line 10% over its cap usually does not. *decision, 2026-12*
+
+### Parallel work and tools
+
+- **Work in parallel copies, merge by edit set.** Separate worktrees per area, each producing an edit set
+  (tracks, vias, removals, part moves), merged into the main board in order with a gate after each set. Never
+  transplant a plane or GND net whole; name the vias and stubs. On a conflict keep the newer copper and
+  re-route the transplanted net locally. *measured, about 20 transplants, none lost*
+- **Judge a third-party autorouter on the same measure and the same start.** An open-source router given a
+  region with all signal copper taken up reported 140 unconnected items against the board's 21; the measure
+  was the same (KiCad unconnected items) but its start was hundreds of items, it was stopped before its
+  finishing rounds, and a failed five-pin net counts up to four items. In nets it was about 38 against 20.
+  It modelled the board at a 0.05 mm grid on every layer and needed more than 4 GB per process for its
+  finishing steps, knew one via size only (so it could not use the small-via escapes the sealed ends
+  needed), and its pin-swap stage crashed. Record such a result scoped to its limits. *measured, 2026-12*
+- **Cap memory per process and per job,** and never kill processes with a filter on a path: one matched the
+  shell running it and killed it. Stop processes by process ID. *observed*
+- **Give every agent its own scratch folder.** Agents sharing one overwrote each other's boards. *observed*

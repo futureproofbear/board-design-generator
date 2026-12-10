@@ -341,249 +341,38 @@ most of this project; `CMS` is the MSOP suffix and the part is a 32-lead QFN —
 Cross-check the lead count in the footprint against the row count in the pin
 table. They must agree.
 
-## 4. Transcribe to `vendor/pinouts/<key>.csv`
+## Design register and the two gates
 
-Columns are `pin,name,type,supply`; `type` uses the legacy KiCad letters
-(`I O B T P W w C N U` — see `bdgen/library/kicad_legacy.ETYPE`). Include the
-exposed pad as its own row. Record the source document in
-`vendor/pinouts/README.md`.
+A design that places parts from its own BOM (rather than from the bdgen
+library) keeps the same evidence in a register, one row per part number:
+`tools/part_register.py` (`init` from the placed-parts table, `update` from a
+small JSON per part, `md` to render, `gate` before release). Background and the
+findings that motivated it: `knowledge/part_verification.md`.
 
-Use the datasheet's own mnemonics verbatim — `CSB` not `CS_N`, `SDIN` not
-`DIN`, `IN+` not `AIN_P`. Renaming to something tidier means the design's
-`wire_named()` calls silently match nothing.
+For each part, in this order:
 
-## 5. Define the part
+1. **Decode the whole ordering code** against the datasheet's ordering table:
+   package variant (a "small flag" and a standard exposed pad differ by 2x),
+   grade (commercial or automotive), temperature, plating, memory type. Write
+   the decode into `check_notes`.
+2. **Get the document that has the package drawing.** A distributor link may
+   serve a brochure; a sister part's spec in the same JEDEC package can verify
+   the package and ball map, not the electrical limits. Say which you have.
+3. **Compare numbers, not names**: pad size, pad-row spacing, pitch, exposed
+   pad against the package's exposed metal (and the paste on it), pin 1 and the
+   numbering direction, terminal span against pad span. Put the numbers on both
+   sides into `check_notes`. A stand-in footprint from another maker is wrong
+   until those numbers say otherwise.
+4. **Check the pins against the netlist**, pin by pin, for the column of the
+   exact part (SOT-23 orders differ between vendors and between family members).
+   When the datasheet contradicts itself (table against figure), resolve with
+   independent sources and record the conflict.
+5. **Record** title, revision, URL, local file (SHA-256 is computed), basis
+   (`library-from-datasheet: <doc, page>` once compared) and the result.
 
-`bdgen/library/discretes.py`, via `_native(...)`. `pinouts.apply()` runs
-automatically on load and replaces the placeholder pins. Then:
+Then run `tools/pad_coverage.py` on the netlist: every footprint pad must have a
+symbol pin, unless an allow line cites the datasheet table that makes it NC. A
+ground ball missing from a pin table shows up here and nowhere else.
 
-- **rails**: every supply, with real min/max from the recommended operating
-  conditions. The LTC2387-18 has three, not the two originally modelled, and
-  its OVDD is 2.5 V only rather than 1.8–2.5 V.
-- **input_levels**: if the datasheet gives fixed VIH/VIL rather than levels
-  ratiometric to a supply, record them with the `pins` scope they apply to.
-  This is what `si.logic_level` checks against.
-- **footprint**: must resolve. `bdgen/library/footprints.py` validates against
-  the installed KiCad libraries and anything under `references/**/*.pretty`.
-
-## 6. Verify
-
-```bash
-python -m bdgen.cli references <design>      # exits 0 only when all verified
-python -m bdgen.cli check <design>
-python -m bdgen.cli export <design> --formats schematic,erc
-python tests/test_bdgen.py
-```
-
-Expect the design to break when real names replace placeholders — that is the
-procedure working. Fifty-one DDR pins were silently unconnected until real
-names exposed it.
-
-## 7. Update the record
-
-```bash
-python -m bdgen.cli references <design> --update REFERENCES.md
-```
-
-A test asserts the document matches the design, so a stale one fails CI.
-
-## Provenance is not optional
-
-Every part carries `pin_source`. The trust levels in `bdgen/references.py`:
-
-| Source | Trust |
-|---|---|
-| `vendor-symbol:` — vendor symbol for the exact ordering code | verified |
-| `datasheet:` — hand-transcribed | verified |
-| `kicad:` — stock KiCad library | verified |
-| `derived:` — inferred from a sibling part | **inferred** |
-| `generated` | **placeholder** |
-
-**Verified pin data is not an orderable part.** `references` measures whether a
-library part has a real *pin table*, and nothing else. The ALPHA15 reports "39
-verified, 0 inferred, 0 placeholder" while 366 of its 431 placements carry
-`CAP`, `RES` or `IND` as their MPN and 98 of 108 BOM lines have no
-manufacturer — nothing had ever asked whether a 0402 capacitor had an ordering
-code, so nothing recorded one (D-035). Irrelevant to bare-board fabrication, a
-hard blocker for assembly. Give every passive a real MPN and manufacturer at
-intake, not when the BOM is first read by someone trying to buy from it.
-
-**Inference is not a substitute for the part's own data.** The FCVG784 ball map
-was derived from a sibling in the same package, on the evidence that all three
-FCVG484 transcriptions agreed on every one of 484 balls. It was still wrong:
-bank 9 has 60 I/O, not 84. Mark inferences as inferred and replace them.
-
-
-## The footprint resolver substitutes silently, and it substituted wrongly
-
-`library.footprints.resolve` falls back to "the closest installed footprint"
-when the requested one is not an exact hit. That fallback matched
-`Texas_DSG0008A_WSON-8-1EP_2x2mm_P0.5mm_EP0.9x1.6mm` with
-**`Texas_UQFN-8_1.5x1.5mm_P0.5mm`** — a different package, 1.5 mm square
-instead of 2 mm, and **no thermal pad at all**, on an eFuse whose datasheet
-says "the exposed pad must be connected to GND".
-
-Three things had to line up, and all three did:
-
-- `_features` took the **first token** as the package family, so the family of
-  that name was `TEXAS` and it matched every other TI footprint in the library.
-  Fixed with `_VENDOR_PREFIXES`; families now read `DSG0008A`, `UQFN`, `LQFN`.
-- Pin count matched 8 against 8, because **an exposed pad is not in the name**.
-  The part has 9 pins.
-- The size test allows 4 mm of slack, so 2×2 against 1.5×1.5 passed.
-
-Nothing reported it. It surfaced two stages later as `('U23', '9')` in
-`LayoutContext.missing_pads` — an unbindable pin, three abstractions away from
-the cause.
-
-**So: after adding a part, assert its footprint is an *exact* index hit.**
-
-```bash
-python -c "
-import sys; sys.path[:0]=['.']
-from bdgen.library import footprints as F, standard_library
-idx = F.index()
-for k in ('my_new_part',):
-    fp = standard_library().get(k).footprint
-    print(k, fp, 'EXACT' if fp in idx else '*** WILL BE SUBSTITUTED ***')"
-```
-
-`apply_to_design` also returns the substitution list — `[c for c in changes if
-c['resolved']]` should be empty for anything you just intaked.
-
-## Check the library prefix; do not write it from memory
-
-The above happened because I wrote `Package_DFN_QFN:` for a footprint that
-lives in **`Package_SON:`**. A `find` across the whole footprint tree returns
-the file and tells you nothing about which library it belongs to. Read the
-directory name:
-
-```bash
-find "$KICAD/footprints" -name "<name>.kicad_mod"
-# The library is the *.pretty directory the file sits in:
-#   .../footprints/Package_SON.pretty/Texas_DSG0008A_WSON-8-...
-#                  ^^^^^^^^^^^ this is the prefix
-```
-
-## Two members of one family can have different reference voltages
-
-`LT8645S` regulates FB to **0.97 V**; `LT8610AC` regulates it to **0.800 V**,
-and the datasheet says so in its opening paragraph — "a lower feedback voltage
-of 800mV". Same vendor, same product line, adjacent part numbers. Assuming one
-value would have put the wrong voltage on every rail computed from it.
-
-Read the FB pin's own description for each part. Never carry a divider ratio
-across from a sibling.
-
-## Host notes, from another round of retrieval
-
-Confirming and extending the table above:
-
-| host | what happened |
-|---|---|
-| **TI** `ti.com/lit/ds/symlink/<part>.pdf` | worked first time, 49 pages |
-| **Farnell** `farnell.com/datasheets/<id>.pdf` | worked twice for ADI parts where analog.com would not. Find the id through a search |
-| **ADI** `analog.com` | timed out on every attempt, `curl` and WebFetch, product pages and `/media` PDFs alike |
-| **Mouser** | served its **13,897-byte HTML error page** with HTTP 200, exactly the size recorded above. `file -b` said `HTML document` |
-| **RS** | 403 |
-| SnapEDA / ComponentSearchEngine / Ultra Librarian | 403 or account wall — ECAD models are not automatable |
-
-**Delete a failed download.** The Mouser HTML page was left on disk as
-`references/ADP5074.pdf` for an hour. Anything reading the directory listing
-would conclude the datasheet had been obtained.
-
-
-## The headline current in a part's own title may not be an output current
-
-The LT3581's datasheet is titled **"3.3A Boost/Inverting DC/DC Converter"**.
-3.3 A is the *combined switch* limit — a 1.9 A master plus a 1.4 A slave. What
-it delivers as an inverting converter from 12 V is **1.5 A**, which is what
-its typical application on page 32 is rated at.
-
-`power.source_current_rating` parsed its rating out of the part description,
-so it would have read 3300 mA and passed a 3 A rail on a part good for half
-that — a false pass, the exact failure that rule exists to prevent.
-`rated_ma` now prefers `attributes["iout_max_a"]`, the curated number, and
-falls back to the description only when the library states none.
-
-When entering a converter, record the **output** current for the topology you
-are actually using, and record which topology that is. A boost part's boost
-figure, a buck part's buck figure and an inverting part's inverting figure are
-three different numbers on one datasheet.
-
-## A two-pin part still has a pin order, and the footprint has no opinion
-
-`Diode_SMD:D_SMB` has pads `"1"` and `"2"` and nothing that says which is the
-cathode. Get it backwards and the diode is reversed in a switching loop —
-which no rule on this board catches, because both pins are PASSIVE and both
-nets exist.
-
-Read it out of KiCad's own symbol library rather than from memory:
-
-```bash
-python - <<'PY'
-import re
-t = open(r"<kicad>/share/kicad/symbols/Device.kicad_sym", encoding="utf-8").read()
-i = t.find('(symbol "D_Schottky"')
-for m in re.finditer(r'\(pin.{0,300}?\(number "(\d)"', t[i:i+2500], re.S):
-    nm = re.search(r'\(name "([^"]*)"', m.group(0))
-    print("pin", m.group(1), nm.group(1))
-PY
-```
-
-For `D_Schottky` the answer is **pin 1 = K, pin 2 = A**. It took ten seconds
-and is the same class of check as reading the exposed-pad dimensions off the
-package drawing instead of recognising the package by name.
-
-## Read the datasheet for one reason and it will tell you about another
-
-Sourcing working voltages for 60 capacitors -- a BOM-tier chore -- turned up
-**three real defects that no rule was looking for**, in about an hour:
-
-- The LTC2387-18 asks for *"10uF (X7R, **0805 size**)"* on REFBUF. The design's
-  own comment quoted that sentence and dropped the case size, so the
-  value-to-package table picked 0603 on both ADCs. MLCC capacitance falls with
-  DC bias and falls further in a smaller case; this part supplies the
-  per-conversion charge to an 18-bit 15 Msps reference.
-- The DP83867IS says of XO: *"Must be left floating if a clock oscillator is
-  used."* Y2 is a 4-pin oscillator driving XI, and the design hung 100 nF on
-  XO. The USB PHY had the identical arrangement.
-
-All three are the same failure -- **a fact present in the source document and
-lost when the design was captured** -- and none was reachable from the netlist,
-the rules or the board. Each needed somebody to open the PDF for an unrelated
-question.
-
-So when a chore sends you to a datasheet, read the pin's *whole* entry, not
-just the field you came for. The paragraph around your number is where the
-capture errors live.
-
-### Removing a part is two edits, not one
-
-Deleting the capacitor from XO left the pin wired to a one-pin net, which KiCad
-reported as `isolated_pin_label`. **"Left floating" means absent from the
-wiring map**, not connected to a net with nothing else on it. The test caught
-the half-finished fix; nothing else would have.
-
-### State what cannot be derived, do not teach the deriver to guess
-
-`builder._working_voltage` returns `None` for a capacitor on a signal net and
-says why: *"a voltage rating chosen from a guess is the failure this whole
-module exists to avoid."* That is correct and was nearly "fixed". The real gap
-was that the design had no way to **state** a voltage the rail table cannot
-derive, so `b.capacitor(..., working_v=, footprint=)` now exist.
-
-Put the citation at the call site, not in a table elsewhere -- the quoted
-sentence beside the value is what makes it auditable later. And prefer a
-derivation over a literal where one exists: the six LT3045 SET capacitors take
-`d.rails[rail].voltage`, because the SET resistor is already sized `V x 10k`
-and the part servos OUT to SET, so the two cannot drift apart.
-
-### Mark weaker evidence as weaker
-
-Two of the values are domain bounds rather than pin specifications -- the
-DP83867's absolute-maximum table lists MDI, the MAC interface, JTAG and XI and
-**does not list the SGMII pins** -- and one rests on a pin name because the
-vendor's datasheet was not obtainable. Each says so in its comment. A citation
-that overstates its own strength is worse than none, because the next reader
-cannot tell which numbers to re-check.
+Keep PDFs out of git; the register's URL, revision and SHA-256 make them
+re-fetchable and provable.

@@ -1,8 +1,34 @@
 # Generating schematics from code
 
-- **One script per sheet, a short wire stub and a net label on every pin.** Connectivity by net name (local
-  label within a sheet, global label when the net appears on more than one sheet). It reads well enough for
-  review, ERC works, and the netlist loads into the board. *measured, a private design, 2026-10*
+- **The schematic must read like a person drew it: integrated, connected, organised by function.** A
+  generated schematic is a review document first; if it looks machine-made, reviewers stop reading it and
+  fabricators and customers lose trust in the design. *owner requirement, a private design, 2026-11*
+  - **Plan the pages separately from the circuit code.** Circuit modules own parts and nets; a page plan
+    assigns each circuit group to a page by function (power entry, each regulator, the processor's supply
+    units, memory, clocks, each interface, the supervisor, connectors), with a heading and a one-line note.
+    Standard page size (A3 landscape) and a block-diagram first page with page references.
+  - **Draw each circuit the way its data sheet draws it** (a recipe per circuit kind: regulator with its
+    input, output and feedback parts around it; driver with its termination; connector with its protection),
+    and arrange generated IC symbols' pins by function (inputs left, outputs right, supplies top, ground
+    bottom) so the wires run straight.
+  - **Wires inside a page, labels only between pages.** A net that stays on one page is drawn as wire; a local
+    label is allowed only where a wire would be unreasonably long; a global label only for a net that really
+    crosses pages, with page references. Supplies are power symbols. Never leave a part as an island of
+    labels.
+  - **No sparse or overfull pages.** When parts are removed, merge the thin page into its neighbour; when a
+    page overfills, split it by function. Connector symbols keep their pins in physical order with pairs
+    adjacent and the net names on the wires.
+  - **Check it by eye, every regeneration.** Export the PDF, render every page to an image and look at it:
+    overlapping text, dangling labels, a part far from its circuit, a near-empty page. Report per page the
+    part, wire and label counts and the generator's drawing-problem count; a page whose labels outnumber its
+    wires is a candidate for re-drawing. ERC passing says nothing about readability.
+  - *measured, a private design, 2026-11: 13 A1 sheets in the stub-and-label style were rejected by the
+    owner as machine-made; a page plan with circuit recipes and pin styles gave 29 A3 pages, ERC 0, and the
+    netlist compared equal pin-for-pin with the old one.*
+- **Superseded: one script per sheet, a short wire stub and a net label on every pin.** Connectivity by net
+  name works for ERC and the netlist, but the result reads as machine-made (see above). Keep connectivity by
+  net name inside the circuit code; draw the page from the plan. *measured, a private design, 2026-10;
+  superseded 2026-11*
 - **Two layout passes**: the first measures each group's height, the second lays the columns out so groups
   do not split across columns.
 - **Every pin of a placed unit must get a net or an explicit no-connect**; fail the build otherwise. Unknown
@@ -64,3 +90,52 @@ KiCad turns a symbol's fields with the symbol. For horizontal reference and valu
 angle 0 on a symbol at 0 or 180 degrees and 90 on one at 90 or 270 degrees; the displayed justification is
 mirrored on symbols at 90 and 180 degrees (so write the opposite of what you want there). Field positions
 are absolute sheet coordinates. **measured** (KiCad 10.0.6 PDF export, all four rotations x both angles)
+
+
+## Drawing quality, measured
+
+Learned on a private 40-page A3 schematic, 2026-12, which an owner review found cluttered: overlapping
+text, wires through labels, notes full of internal references.
+
+- **Measure where KiCad puts text; do not assume it.** The generator assumed reference and value text sits
+  on its anchor line; KiCad centres it, so every field landed about 1 mm lower than planned. Label and power
+  name heights, character widths and the offset of global-label page lists were also off. Measured against
+  a PDF export and corrected, that alone removed about two thirds of the overlaps. *measured*
+- **Check the drawing with numbers, every regeneration.** Two checks, both run on the exported PDF and the
+  `.kicad_sch` files:
+  - text over text: words from the PDF whose boxes intersect (drop KiCad's duplicate text layer first:
+    the same word at the same place twice);
+  - wires: a wire through a text box or a symbol body, a wire crossing not at a junction, collinear wires
+    on top of each other, a wire running along a block frame, text outside the page frame, and a label or
+    text within 0.5 mm of another net's pin end.
+  Before the fixes: 189 text overlaps, 245 wires through text, 26 crossings, 41 wires along frames. After:
+  0 in every column. *measured*
+- **Never route a wire across another; use labels.** A connection that would need a crossing gets a net
+  label at both ends. Global labels sit at the end of a short stub, never across a wire. Power symbols turn
+  away from wires and nearby text, and a second copy of the same rail on one wire run is dropped.
+  *measured*
+- **Keep the pin field clear.** Reserve the area of an IC's pins with their numbers and names, so no other
+  text or wire enters it; make generated symbols wide enough that left and right pin names on one row do
+  not collide.
+- **Give banks room.** Decoupling and pull-resistor banks at a pitch where each value is clear of the next
+  part; wrap a bank or an IC group wider than the page onto a second row. A symbol with a 2.54 mm pin pitch
+  (a DRAM) limits how far its labels can spread: stagger them on two columns of stubs.
+- **The drawing carries only what a reviewer needs at that spot.** Short callouts (one fact, 12 words or
+  fewer) next to the part: rail voltage or current limit, default pull state, "DNP", connector key notes.
+  Move analysis summaries, timing and threshold explanations, repo paths and review or issue IDs to a
+  design-notes file with one section per sheet, word for word, so nothing is lost. *owner review*
+- **No generator stamp on the sheets; fill the title block.** Put the build provenance in the schematic
+  README; give every sheet a date, a revision and a clean title. A title too long for the title block runs
+  past the frame: shorten the title-block text, not the sheet name (renaming a sheet renames its local nets).
+- **Remove history from the drawing.** Notes about deleted parts and removed connectors read as a changelog;
+  the drawing shows the current design only. Net names that carry history stay unless the netlist may change.
+- **Proofread, and check the font.** Reviewers misread KiCad's thin stroke font at PDF zoom ("rails" as
+  "ralls", "I²C" as "12C"); a slightly larger note size helps. Write terms one way everywhere (eFuse, I²C in
+  prose; net names unchanged).
+- **A drawing change must leave the netlist identical.** Compare parts, references, values, fields and the
+  pins of every net before and after; references must not change, because the board depends on them. ERC
+  no worse. *measured: three drawing rounds, netlist identical each time*
+- **Check a note's claim against the circuit before keeping it.** A note that said a reset line was undriven
+  while another page showed a driver was checked by tracing every driver, pull and power-up state; the note
+  was right (open-drain drivers only, a defined default). Keep the note as a part note and put the trace in
+  the design notes.

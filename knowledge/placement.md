@@ -211,3 +211,9 @@ connection had closed. Its nets are a two-pin signal net and the channel output,
 weights like any other net, so nothing pulled it back. Before routing a cell, list every two- or three-pin
 part with a pin on a net that also reaches a fixed cell IC, and check that each one is in the cell or
 deliberately left to the placer. Finding this by routing cost a full routing run.
+
+- **On a through-via-only board every via costs a site on every layer.** On a private 14-layer board the
+  last open connections were sealed at their ends by via-site shortage, while the fields between were only
+  about 35% full. Reserve a via site per signal pin of every dense part at placement time, and keep a
+  part's other-side neighbours off its pads, so an in-pad or dog-bone via stays possible. *measured, a
+  private design, 2026-12*

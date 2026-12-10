@@ -31,6 +31,15 @@ and `vendor/SoC_PolarFire.lib`.
 | **RS** `docs.rs-online.com/...` | Reliable mirror. |
 | **Mouser** `mouser.com/datasheet/...` | Usually returns a 13,897-byte HTML error page. Check `file -b` before trusting a 200. Confirmed again on the ADP5074: HTTP 200, 13 897 bytes, `HTML document`. |
 | **SnapEDA / SnapMagic**, **ComponentSearchEngine**, **Ultra Librarian** | 403 or an account wall. **ECAD models are not automatable** — ask the human, or build the footprint from the package drawing. |
+| **TDK** `product.tdk.com`, **Samtec**, **Panasonic** `industrial.panasonic.com`, **Murata**, **Molex** | 403 or 404 to scripts in a 2026 pass over a full BOM. Ask the human early, with the exact document title and the product page URL; a person downloads these in seconds. |
+| **LCSC** `lcsc.com/datasheet/<C-number>.pdf` | Returns a 60-byte HTML title page, not the PDF. |
+| **JLCPCB** part pages | Server-rendered; the datasheet link is a signed object-store URL valid for 30 minutes. It may serve a vendor brochure or company overview rather than a datasheet (the same 16-page overview came back for two different part numbers). Check the document names the part and has a package drawing. |
+| **Digi-Key** `mm.digikey.com/Volume0/opasdata/...` | Mirror copies; usually the real datasheet, sometimes a brochure. |
+| Distributor mirrors (ic-components, sic-components, Partstack) | Can hold an older revision or a brochure. Record the revision and prefer the maker's current one. |
+
+**A document is only a datasheet if it has the package drawing for the exact
+ordering code.** Check before recording it, and say in the register what the
+file is (data sheet, product brief, sister part's spec in the same package).
 
 **Delete a failed download immediately.** A Mouser HTML error page was left on
 disk as `references/ADP5074.pdf` for an hour. Anything reading the directory

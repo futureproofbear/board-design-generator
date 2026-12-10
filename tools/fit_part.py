@@ -134,6 +134,14 @@ def main():
                             not any(s.Collide(e, F(a.edge)) for e in edges)
                     if not ok:
                         break
+                # the part's own holes (a locating peg's unplated hole has no pad copper) against copper of
+                # every layer: a peg hole placed on an inner-layer track passed the pad check on a private design
+                for p in fp.Pads() if ok else ():
+                    d = p.GetDrillSize()
+                    if d.x and ok:
+                        h = p.GetEffectiveHoleShape()
+                        ok = not any(o.Collide(h, F(a.hole_clr)) for n, l, o in cop
+                                     if not (p.GetNetname() and n == p.GetNetname()))
                 if ok:
                     d = abs(X - (x0 + x1) / 2) + abs(Y - (y0 + y1) / 2)
                     out.append((round(d, 2), round(X, 3), round(Y, 3), r))

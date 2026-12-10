@@ -10,6 +10,27 @@
   them, and route around them.
 - **Do not chase a metric past the point the person cares about.** Ask what "good" means for the step
   (complete, short, few vias, matched) before optimising.
+- **A refused action is a stop, not a puzzle.** When a permission check or classifier refuses an agent's
+  edit, the agent reports it and waits. Making the same edit another way (one line at a time, another tool)
+  defeats the person's control even when the content was approved. Say this in every agent brief.
+  *observed, a private design, 2026-11*
+- **Check each agent's claims before passing them on.** Re-run the DRC on a copy of a delivered board, and
+  read the datasheet line behind a finding, before asking the person to approve. Agents were right most of the
+  time, but one footprint generated from a misread land-pattern dimension shorted 20 pins to the thermal pad.
+  *measured, same*
+- **Watch long-running agents, and watch where they actually write.** A hang watchdog that checks one folder
+  raises false alarms when the agent moves to another, or runs a solver that writes only at the end. Watch
+  every folder it may write to, and check process CPU time before calling it hung. *observed, same*
+- **A shared tool lock is only as good as its release.** With a directory lock (`mkdir LOCK` succeeds for
+  one holder), an agent whose `mkdir` failed but whose command still ran `rmdir LOCK` at the end removed
+  another agent's lock, and a later step ran the tool unguarded. Release only what you took:
+  `if mkdir LOCK; then job; rmdir LOCK; else echo busy; fi`, and never chain the guarded step with `&&` in a
+  way that lets later steps run when the lock was not obtained. *observed, a private design, 2026-11*
+- **Agents running in parallel share files.** When two agents (or the person) may write the same register or
+  table, the later writer must re-read it first, or one change is lost. *observed, same*
+- **Let the person's review questions drive analyses.** Each question ("does the reset release while the
+  rail is between X and Y?") is worth a written answer with numbers, a result line and a bench test, and
+  often finds a gap the checklist missed. Add the gap to the checklist. *observed, same*
 - **Text with backslash escapes**: write it with a file-edit tool or literal bytes. Shell heredocs and
   regex replacement turn `\n` and `\\` into control characters or drop them. *measured, repeatedly*
 - **Check a part exists before quoting a saving.** An estimated saving from integrated eFuses (about 200

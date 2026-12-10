@@ -7,6 +7,7 @@ Run with KiCad's bundled Python (it has pcbnew):
 Operations (coordinates in mm, board frame; NET is the full net name or its last path element):
 
     move:REF:dx,dy              move a footprint by (dx, dy)
+    place:REF:x,y:rot           put a footprint at (x, y) with orientation rot (degrees), on its own side
     flip:REF:x,y:rot            put a footprint on the other side, at (x, y) with orientation rot (degrees)
     movept:NET:LAYER:x,y:x,y    move every track end of NET on LAYER (ALL: any layer) and every via of NET at
                                 the first point (within 0.005 mm) to the second; nudges a via and its tracks
@@ -66,6 +67,14 @@ def apply(board, ops):
             dx, dy = pt(a[1])
             fp.Move(pcbnew.VECTOR2I(F(dx), F(dy)))
             print("moved", a[0])
+        elif kind == "place":
+            fp = next((f for f in board.GetFootprints() if f.GetReference() == a[0]), None)
+            if fp is None:
+                sys.exit(f"no footprint {a[0]}")
+            x, y = pt(a[1])
+            fp.SetPosition(pcbnew.VECTOR2I(F(x), F(y)))
+            fp.SetOrientationDegrees(float(a[2]))
+            print("placed", a[0])
         elif kind == "flip":
             fp = next((f for f in board.GetFootprints() if f.GetReference() == a[0]), None)
             if fp is None:
@@ -173,6 +182,10 @@ def reload_check(path, ops):
 
 
 def main(argv):
+    if argv[:1] == ["--check"]:         # the reload check, run in a fresh process (see below)
+        bad = reload_check(argv[1], argv[2:])
+        print(repr(bad))
+        return
     if len(argv) < 3:
         sys.exit(__doc__)
     src, out, ops = argv[0], argv[1], argv[2:]
@@ -180,7 +193,16 @@ def main(argv):
     apply(board, ops)
     board.Save(out)
     print("saved", out)
-    bad = reload_check(out, ops)
+    # A second LoadBoard in the process that edited and saved a large board has returned a bare SwigPyObject
+    # (KiCad 10), so the saved file is loaded and checked by a new process.
+    import ast
+    import subprocess
+    r = subprocess.run([sys.executable, "-X", "utf8", __file__, "--check", out] + ops,
+                       capture_output=True, text=True)
+    lines = [l for l in r.stdout.splitlines() if l.startswith("[")]
+    if r.returncode or not lines:
+        sys.exit("reload check failed:\n" + r.stdout + r.stderr)
+    bad = ast.literal_eval(lines[-1])
     if bad:
         print("NET CHANGED ON RELOAD:", bad)
         sys.exit(2)

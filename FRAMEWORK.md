@@ -59,6 +59,45 @@ submodule; if a skill then shows twice (bare and as `bdgen:<skill>`), use the pl
 Update the framework in a design repo deliberately (`git -C bdgen pull`, run the design's checks, commit
 the new submodule pointer), so a design never changes because the framework moved underneath it.
 
+## Stages and gates
+
+A board moves through ten stages in order. Each stage has a gate, and the next stage does not start until
+the gate passes; a change late in the flow (a part swapped, a footprint fixed) sends the board back to the
+earliest stage it touches, and every gate from there is run again. `tools/stage_gate.py` runs a design's
+gates (declared in its `stages.toml`) in this order and reports the stage the board has really reached;
+`status --md` writes that as a page for the design record, `--quick` skips gates marked heavy.
+
+| # | Stage (key) | Output | Gate (typical commands) |
+|---|---|---|---|
+| 0 | Requirements and interfaces (`requirements`) | requirements, interface documents | signed off (signoff gate on the document's status line); interfaces consistent across units (`icd_check.py`) |
+| 1 | Part selection (`part-selection`) | BOM with exact ordering codes | every part number in the register (`part_register.py init`), ordering code decoded, availability and grade checked |
+| 2 | Part intake (`part-intake`) | symbols, pin tables, footprints | `part_register.py gate`: every non-passive footprint compared with its datasheet and "match" |
+| 3 | Schematic (`schematic`) | schematic, netlist, BOM | ERC clean, rule checks (`design-check` skill), `pad_coverage.py`, interfaces consistent across units again (`icd_check.py`), readability review of the rendered pages signed off (`knowledge/schematic_generation.md`: integrated, wired, organised by function, no sparse pages) |
+| 4 | Pre-layout analysis (`analysis`) | power budget, protection thresholds and latch-up response, timing, thermal budget, regulator stability, power-up and power-down sequence and inrush, worst-case circuit analysis, reset coverage, supervisor firmware fault injection; pre-layout signal and power integrity with the routing-rules table; EMC plan; first pass of derating, vibration and shock, radiation per part and FMECA; reliability estimate; mass and mechanical budget; the design document | each margin inside its limit (the design's own checker scripts); `knowledge/analysis_checklist.md` items 1-4, 17-24 and the stage-4 first pass of 9, 11, 13, 14; design document with a chapter per discipline (`design_document.md`, item 25) |
+| 5 | Floorplan and placement (`placement`) | placed board | courtyard and height checks, placement rules (`placement-practice` skill) |
+| 6 | Routing (`routing`) | routed board | DRC clean with 0 unconnected, `route_audit.py`, length and skew checks |
+| 7 | Post-layout simulation (`post-layout`) | SI, PDN, thermal, return-path, copper current, crosstalk and DFM reports | each result inside its pass criterion; `knowledge/analysis_checklist.md` items 1 and 5-8 |
+| 8 | Release (`release`) | fab package: Gerbers, drill, BOM, placement file, notes; derating, jitter, mechanical, radiation, FMECA, materials and FPGA-fit signoffs where they apply | stages 2-7 re-run on the final files, package checked, export check signed off; checklist items 9-16, 22 and 23 signed off or marked not applicable; design document regenerated from the final board (item 25) |
+| 9 | Bring-up (`bring-up`) | test results | the test plan's results recorded |
+
+Rules: a gate is a command (exit 0 = pass) or a signoff (a file that exists and says so), never a
+statement in a chat; a stage with no gate does not pass; a gate is not loosened to make it pass (an allow
+list entry cites the datasheet line that justifies it). `examples/stages.example.toml` is a starting file.
+
+Turnkey path: when a supplier does the layout and assembly, a vendor package is released after stage 4, built by a
+gated builder that refuses to run while a stage 0-4 gate fails without an owner-written waiver, checks every part
+and the neutrality of every file, and is reviewed independently before release (`knowledge/vendor_package.md`).
+The in-house layout (stages 5-7) may run in parallel; the post-layout analyses then run on both layouts.
+
+**Interfaces between units.** A unit that checks only its own pin table can pass every gate and still clash
+with another unit on a shared connector. When a board is one unit of a system (a stack, a backplane, a
+harnessed set of boxes), stages 0 and 3 add an interface-consistency gate: `tools/icd_check.py` compares the
+system ICD with every unit's pin tables (same signal per pin, one driver, safety lines alone on their pins, no
+unit on another unit's pin, matching directions and levels) and exits 1 on any error. The `system-engineer`
+agent runs it, reviews what a script cannot see (pull resistors, safe states, power numbers, bought boards,
+open items) and drafts change requests; it never edits another unit's repo. It is also run whenever a
+connector pin, ICD row or pin map changes, and before release (`knowledge/system_engineering.md`).
+
 ## The flow
 
 ```
@@ -69,7 +108,12 @@ parts library ─► circuit (Python) ─► checks ─► schematic, netlist, B
 ```
 
 1. **Parts.** `part-intake` skill. Every pin from a cited source (datasheet table or vendor file);
-   placeholders are reported until replaced.
+   placeholders are reported until replaced. Every part number also gets a row in the design's datasheet
+   register (`tools/part_register.py`: datasheet, revision, SHA-256, footprint basis, land-pattern check
+   with the numbers compared), and `tools/pad_coverage.py` lists footprint pads no symbol pin covers. Both
+   are gates before a board goes out: the register passes only when every non-passive part is "match", and
+   pad coverage only when each uncovered pad is allowed by a cited datasheet line
+   (`knowledge/part_verification.md`).
 2. **Circuit.** Parts, nets, rails and reusable sub-circuits in Python. Constraints (net class,
    impedance, differential pair, length group, via limit) are attached here once and flow to the rules,
    the KiCad design rules and the routers.

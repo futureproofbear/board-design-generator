@@ -1,0 +1,222 @@
+# Stage gates for a design: copy to the design root as stages.toml and adapt the commands.
+# Run: python <bdgen>/tools/stage_gate.py status --design . [--quick] [--md docs/stage_status.md]
+# {bdgen} is replaced by the framework root. A gate passes on exit code 0, or (signoff) when the file exists
+# and contains the text. See FRAMEWORK.md "Stages and gates".
+
+[design]
+name = "example-board"
+
+# 0 requirements
+[[gate]]
+stage = "requirements"
+name = "requirements agreed"
+signoff = "docs/requirements.md"
+contains = "Status: agreed"
+
+# interfaces consistent across units: system ICD against every unit's pin tables (knowledge/system_engineering.md)
+[[gate]]
+stage = "requirements"
+name = "interfaces consistent across units"
+run = "python -I {bdgen}/tools/icd_check.py icd_check.toml --quiet"
+
+# 1 part selection: every BOM part number has a register row
+[[gate]]
+stage = "part-selection"
+name = "register covers the BOM"
+run = "python -I {bdgen}/tools/part_register.py init hw/placement/parts.csv hw/datasheets/register.csv"
+
+# 2 part intake: every non-passive footprint compared with its datasheet
+[[gate]]
+stage = "part-intake"
+name = "datasheet register gate"
+run = "python -I {bdgen}/tools/part_register.py gate hw/datasheets/register.csv"
+
+# 3 schematic
+[[gate]]
+stage = "schematic"
+name = "ERC"
+run = "kicad-cli sch erc --exit-code-violations -o out/erc.rpt hw/sch/board.kicad_sch"
+heavy = true
+
+[[gate]]
+stage = "schematic"
+name = "interfaces consistent across units (after schematic changes)"
+run = "python -I {bdgen}/tools/icd_check.py icd_check.toml --quiet"
+
+[[gate]]
+stage = "schematic"
+name = "pad coverage"
+run = "python -I {bdgen}/tools/pad_coverage.py hw/sch/board.net --lib <kicad>/share/kicad/footprints --lib hw/lib --allow hw/datasheets/pad_coverage_allow.txt"
+
+# readability: a person looks at every rendered page (knowledge/schematic_generation.md) and records it
+[[gate]]
+stage = "schematic"
+name = "schematic readable (rendered pages reviewed)"
+signoff = "docs/schematic_review.md"
+contains = "Result: pass, readable"
+
+# 4 analysis: the design's own budget / threshold checkers
+[[gate]]
+stage = "analysis"
+name = "power budget within limits"
+run = "python -I tools/power_budget.py --check"
+
+# knowledge/analysis_checklist.md items 1-4 (pre-layout). Replace a signoff with a checker command where one exists.
+[[gate]]
+stage = "analysis"
+name = "1 thermal budget"
+signoff = "docs/analysis/thermal.md"
+contains = "Result: pass"
+
+[[gate]]
+stage = "analysis"
+name = "2 regulator loop stability"
+signoff = "docs/analysis/stability.md"
+contains = "Result: pass"
+
+[[gate]]
+stage = "analysis"
+name = "3 power-up sequence, inrush and protection trips"
+signoff = "docs/analysis/sequencing_inrush.md"
+contains = "Result: pass"
+
+[[gate]]
+stage = "analysis"
+name = "4 worst-case circuit analysis"
+signoff = "docs/analysis/wcca.md"
+contains = "Result: pass"
+
+# knowledge/analysis_checklist.md items 17-19 (power-down, reset coverage, supervisor firmware)
+[[gate]]
+stage = "analysis"
+name = "17 power-down sequencing on every path"
+signoff = "docs/analysis/sequencing_inrush.md"
+contains = "Result: pass, power-down"
+
+[[gate]]
+stage = "analysis"
+name = "18 reset and brown-out coverage"
+signoff = "docs/analysis/wcca.md"
+contains = "Result: pass, reset coverage"
+
+[[gate]]
+stage = "analysis"
+name = "19 supervisor firmware fault-injection tests"
+run = "make -C sw/tests test"
+
+# knowledge/analysis_checklist.md items 20-25 and the stage-4 first pass of 9, 11, 13, 14
+[[gate]]
+stage = "analysis"
+name = "20 latch-up protection response"
+signoff = "docs/analysis/radiation_emc.md"
+contains = "Result: pass, latch-up response"
+
+[[gate]]
+stage = "analysis"
+name = "21 pre-layout signal and power integrity, routing rules"
+signoff = "docs/analysis/si_pi_prelayout.md"
+contains = "Result: pass, pre-layout SI/PI"
+
+[[gate]]
+stage = "analysis"
+name = "22 EMC plan"
+signoff = "docs/analysis/radiation_emc.md"
+contains = "Result: pass, EMC plan"
+
+[[gate]]
+stage = "analysis"
+name = "9, 14, 23 derating, FMECA and reliability estimate (first pass)"
+signoff = "docs/analysis/reliability.md"
+contains = "Result: pass, first pass"
+
+[[gate]]
+stage = "analysis"
+name = "11, 24 vibration, shock and mass (first pass)"
+signoff = "docs/analysis/structural.md"
+contains = "Result: pass, first pass"
+
+[[gate]]
+stage = "analysis"
+name = "13 radiation per part (first pass)"
+signoff = "docs/analysis/radiation_emc.md"
+contains = "Result: pass, radiation first pass"
+
+[[gate]]
+stage = "analysis"
+name = "25 design document, every discipline covered"
+signoff = "docs/design/design_document.md"
+contains = "Analysis coverage: complete"
+
+# 5 placement
+[[gate]]
+stage = "placement"
+name = "courtyards and heights"
+run = "python -I tools/placement_check.py hw/board.kicad_pcb"
+heavy = true
+
+# 6 routing
+[[gate]]
+stage = "routing"
+name = "DRC clean, 0 unconnected"
+run = "kicad-cli pcb drc --exit-code-violations --schematic-parity -o out/drc.json --format json hw/board.kicad_pcb"
+heavy = true
+timeout = 1800
+
+# 7 post-layout simulation
+[[gate]]
+stage = "post-layout"
+name = "SI and PDN reports pass"
+signoff = "sim/summary.md"
+contains = "Result: pass"
+
+# knowledge/analysis_checklist.md items 1 and 5-8 (post-layout)
+[[gate]]
+stage = "post-layout"
+name = "1 thermal on the board"
+signoff = "sim/thermal/report.md"
+contains = "Result: pass"
+
+[[gate]]
+stage = "post-layout"
+name = "5 return paths"
+signoff = "sim/return_path/report.md"
+contains = "Result: pass"
+
+[[gate]]
+stage = "post-layout"
+name = "6 copper and via current (IPC-2152)"
+signoff = "sim/current/report.md"
+contains = "Result: pass"
+
+[[gate]]
+stage = "post-layout"
+name = "7 crosstalk"
+signoff = "sim/crosstalk/report.md"
+contains = "Result: pass"
+
+[[gate]]
+stage = "post-layout"
+name = "8 DFM and DFA against the chosen fab"
+signoff = "docs/release/dfm.md"
+contains = "Result: pass"
+
+# 8 release
+# knowledge/analysis_checklist.md items 9-16: the signoff lists each item as "Result: pass" or "not applicable: reason"
+[[gate]]
+stage = "release"
+name = "9-16 qualification analyses"
+signoff = "docs/analysis/qualification.md"
+contains = "Items 9-16: closed"
+
+[[gate]]
+stage = "release"
+name = "export check for the manufacturer chosen"
+signoff = "docs/release/export_check.md"
+contains = "Cleared:"
+
+# 9 bring-up
+[[gate]]
+stage = "bring-up"
+name = "test plan results"
+signoff = "verification/test_results.md"
+contains = "All tests: pass"
