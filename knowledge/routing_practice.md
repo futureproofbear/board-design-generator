@@ -115,3 +115,26 @@ Guard rails, each one learned from a failure or a near miss:
 - **Loops that the pruning cannot trace stay.** A net whose pads are not all reached in the track graph
   (an overlap-only joint, a pad joined through a zone) is skipped, not pruned: pruning an incomplete graph
   removes live copper. Snap first, then prune. *observed*
+
+## Lessons from a private 6-layer power prototype (2026-12)
+
+- **A clean DRC is not a finished route.** The board passed DRC and bdgen's verify with 82 jogs, 12 odd angles and
+  scattered bench routes. `tools/route_metrics.py` measures what DRC does not: jogs (a piece under 0.25 mm between
+  two bends, not at a pad or via), odd angles, acute and unmitred corners. A 45-degree leg cutting a 90-degree
+  corner between perpendicular runs is a mitre leg, not a jog: count it apart, or the target "0 unmitred corners"
+  contradicts "0 jogs". *measured*
+- **The tidy's `--cl` must be the fab's pad-to-track rule (plus 0.01), not the track rule.** At 0.12 or 0.16 the
+  pull pass drew tracks 0.165-0.198 mm from plated test-point pads under a 0.20 mm pad rule. *measured*
+- **The tidy used to move and remove locked copper in its snap pass** (8 locked segments of a copied cell), and
+  could open a net by straightening a track that another track ended on in its middle (a router T). Both fixed in
+  `tools/tidy_routes.py` 2026-12-12; check the locked census after every clean-up step anyway. *measured*
+- **What the tidy leaves, a stricter re-draw clears.** The tidy's candidate runs allow 0.1 mm legs (themselves
+  jogs) and do not constrain the turns where a window meets the rest of the chain. `tools/redraw45.py` (1-3 runs,
+  45-degree turns only, legs of 0.3 mm or more, the boundary turns included) took 82 jogs to 7 on the first pass;
+  after re-routing, 3 jogs, 2 acute and 3 unmitred corners were left, plus 15 odd angles that are almost all the
+  last piece into a pad off the router's 0.1 mm grid. Those are a hand finish. *measured*
+- **Layer directions make bundles.** A grid router with a cost on steps against each layer's direction (inner
+  signal layer horizontal, bottom vertical) and on the top layer put related signals side by side. Raising the via
+  cost from 10 to 30 cut vias 227 to 200 but boxed in one net; keep whichever result is complete. *measured*
+- **Look at the copper.** Lone via pairs in open space and long diagonals across the board read as machine output
+  and are found on a layer plot, not by any count. *observed*

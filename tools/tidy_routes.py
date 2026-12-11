@@ -15,12 +15,20 @@ Passes (--passes, comma-separated, default snap,pull,chamfer):
     pull     each chain of track (one net, layer and width, between anchors: pads, vias, junctions, width
              changes) is string-pulled: from each vertex the furthest later vertex reachable by one straight
              run, a 45/90-degree two-segment run or a three-segment run (turns of 45 or 90 degrees, legs of
-             0.1 mm or more) that clears everything is taken, never more than 0.05 mm longer than the run it
+             0.1 mm or more) that clears everything is taken, never more than --slack mm longer than the run it
              replaces. A single segment at an odd angle becomes a two-segment 45/90-degree run where that
              clears (at most 10 % or 0.1 mm longer).
     chamfer  remaining 90-degree corners mitred (legs up to 0.25 mm).
 
 A collinear merge (exact, no length change) runs at the end on every chain.
+
+Locked copper is never moved or removed by any pass: locked tracks are left out of snap and trim, a junction with a
+locked track is an anchor, and a chain holding a locked track is not redrawn. (Before this, snap moved and removed
+locked tracks: 8 locked segments of a copied flight cell on a private prototype, 2026-12-12.)
+
+Before any pass, every unlocked track is split where another track of its net and layer ends on its middle (a T
+that a router left there). Without the split the T is no junction to the pull pass, which can straighten the host
+track away from it and open the net (measured: 2 nets opened on a private board, 2026-12-12).
 
 Checks for every new segment: other nets' tracks, vias and pads at --cl (--hs-cl between a --matched net
 and a --hs net); the net's own copper outside the run too, except within --anchor-r of the run's two
@@ -36,12 +44,16 @@ run by at most --matched-step each and --matched-budget per net, and are never c
 
 Order of use (knowledge/routing_practice.md): snap, then rm_dangling.py until KiCad's DRC reports nothing
 dangling; then pull,chamfer, rm_dangling.py again; prune_loops.py on looped signal nets; a last snap; then
-DRC and the design's length checks against the board before. The input board is never overwritten.
+DRC and the design's length checks against the board before. The input board is never overwritten. The input's
+.kicad_pro must sit beside it; it and the .kicad_dru are copied beside the output.
 
 Options:
     --passes LIST         snap,pull,chamfer
     --nets GLOBS          nets to work on (*)
-    --cl MM               clearance for new runs (0.12; keep it above the rule)
+    --cl MM               clearance for new runs (0.12). Set it to the largest copper rule a track must keep, usually
+                          the fab's pad-to-track rule plus 0.01 (0.21 for PCBWay's 0.20): at the track-to-track
+                          rule the pull pass draws tracks the fab's pad rule rejects
+    --slack MM            pull: how much longer a straighter run may be than the one it replaces (0.05)
     --snapcl MM           clearance for snap moves (0.10; the rule clearance)
     --hole-cl MM          copper to hole (0.25)
     --edge MM             copper to board edge (0.3)
@@ -75,6 +87,7 @@ ap.add_argument("--nets", default="*")
 ap.add_argument("--cl", type=float, default=0.12)
 ap.add_argument("--snapcl", type=float, default=0.10)
 ap.add_argument("--hole-cl", type=float, default=0.25)
+ap.add_argument("--slack", type=float, default=0.05)
 ap.add_argument("--edge", type=float, default=0.3)
 ap.add_argument("--anchor-r", type=float, default=0.3)
 ap.add_argument("--hs", default="")
@@ -97,6 +110,13 @@ LOOSE, HS, MATCHED, BAR = globs(A.loose_pairs), globs(A.hs), globs(A.matched), g
 MCLASS = globs(A.matched_class)
 CL, SNAPCL, HOLECL = A.cl, A.snapcl, A.hole_cl
 IN, OUT = A.inp, A.out
+import os, shutil, sys
+# KiCad loads a board without its .kicad_pro under its own default rules, and saving then writes those defaults
+# into the output's .kicad_pro: every later DRC on the output runs against rules nobody chose (measured: 15 false
+# clearance errors on a private board, 2026-12-12). Refuse that, and carry the input's project and rule files over.
+PRO_IN = os.path.splitext(IN)[0] + ".kicad_pro"
+if not os.path.exists(PRO_IN):
+    sys.exit("no %s beside the input board: KiCad would load it under its default rules" % PRO_IN)
 b = pcbnew.LoadBoard(IN); M, F = pcbnew.ToMM, pcbnew.FromMM
 sn = lambda o: str(o.GetNetname()).split("/")[-1]
 isx = lambda n: matches(n, HS)
@@ -258,11 +278,32 @@ def deltrack(t):
 P = lambda v: (M(v.x), M(v.y))
 want = lambda n: matches(n, NETS)
 
+# ---------- split unlocked tracks at T-junctions in their middle ----------
+for _ in range(5):
+    tends = collections.defaultdict(set)
+    for t in tracks.values():
+        for e in (P(t.GetStart()), P(t.GetEnd())): tends[(sn(t), t.GetLayer())].add((round(e[0], 6), round(e[1], 6)))
+    nsplit = 0
+    for t in list(tracks.values()):
+        if t.IsLocked() or not want(sn(t)): continue
+        a, c = P(t.GetStart()), P(t.GetEnd()); L0 = math.dist(a, c)
+        if L0 < 0.02: continue
+        ux, uy = (c[0] - a[0]) / L0, (c[1] - a[1]) / L0
+        cut = sorted((((e[0] - a[0]) * ux + (e[1] - a[1]) * uy), e) for e in tends[(sn(t), t.GetLayer())]
+                     if 0.01 < (e[0] - a[0]) * ux + (e[1] - a[1]) * uy < L0 - 0.01 and abs((e[0] - a[0]) * uy - (e[1] - a[1]) * ux) < 0.005)
+        if not cut: continue
+        ni, L, w = t.GetNet(), t.GetLayer(), M(t.GetWidth()); deltrack(t)
+        pts = [a] + [e for _, e in cut] + [c]
+        for p0, p1 in zip(pts, pts[1:]): newtrack(ni, L, w, p0, p1)
+        nsplit += 1
+    stats["tracks split at a T in their middle"] += nsplit
+    if not nsplit: break
+
 # ---------- pass: snap ----------
 if "snap" in PASSES:
     seen = {}
     for t in list(tracks.values()):
-        if not want(sn(t)): continue
+        if not want(sn(t)) or t.IsLocked(): continue
         a, c = P(t.GetStart()), P(t.GetEnd())
         if math.dist(a, c) < 1e-6: deltrack(t); stats["zero-length removed"] += 1; continue
         k = (sn(t), t.GetLayer(), t.GetWidth(), tuple(sorted([(round(a[0], 6), round(a[1], 6)), (round(c[0], 6), round(c[1], 6))])))
@@ -283,6 +324,7 @@ if "snap" in PASSES:
         for (net, L, xy), ts in list(ends.items()):
             if len(ts) != 1 or not want(net) or id(ts[0]) in done: continue
             t = ts[0]; w = M(t.GetWidth()); V = pcbnew.VECTOR2I(F(xy[0]), F(xy[1]))
+            if t.IsLocked(): continue
             if any(p.IsOnLayer(L) and p.HitTest(V) for p in pads[net]): continue
             if any(math.dist(P(v.GetPosition()), xy) <= M(v.GetDrillValue()) / 2 + 1e-3 for v in vias[net]): continue
             # on another same-net track's centre line (a T): connected properly
@@ -335,6 +377,7 @@ if "snap" in PASSES:
         if not moved: break
     seen = {}
     for t in list(tracks.values()):
+        if t.IsLocked(): continue
         a, c = P(t.GetStart()), P(t.GetEnd())
         k = (sn(t), t.GetLayer(), t.GetWidth(), tuple(sorted([(round(a[0], 6), round(a[1], 6)), (round(c[0], 6), round(c[1], 6))])))
         if k in seen: deltrack(t); stats["duplicate removed after snap"] += 1; continue
@@ -357,7 +400,8 @@ if "snap" in PASSES:
     for it in range(20 if "trim" in PASSES else 0):
         bynl = collections.defaultdict(list)
         for t in tracks.values(): bynl[(sn(t), t.GetLayer())].append(t)
-        dead = [t for t in tracks.values() if want(sn(t)) and sn(t) not in PAIR and not (live(t, P(t.GetStart())) and live(t, P(t.GetEnd())))]
+        dead = [t for t in tracks.values() if want(sn(t)) and sn(t) not in PAIR and not t.IsLocked()
+                and not (live(t, P(t.GetStart())) and live(t, P(t.GetEnd())))]
         if not dead: break
         for t in dead: stats["dead-end track removed"] += 1; DEAD.append((sn(t), b.GetLayerName(t.GetLayer()), P(t.GetStart()), P(t.GetEnd()))); deltrack(t)
     json.dump(DEAD, open(OUT + ".dead.json", "w"))
@@ -380,6 +424,7 @@ def chains():
     def anchor(net, L, xy):
         ts = ends[(net, L, xy)]
         if len(ts) != 2 or ts[0].GetWidth() != ts[1].GetWidth(): return True
+        if any(x.IsLocked() for x in ts): return True          # locked copper is fixed: its ends are anchors
         if any(math.dist(c, xy) <= r + 1e-3 for c, r in vxy[net]): return True
         V = pcbnew.VECTOR2I(F(xy[0]), F(xy[1]))
         if any(p.IsOnLayer(L) and p.HitTest(V) for p in pads[net]): return True
@@ -405,7 +450,8 @@ def chains():
                 o = [x for x in ends[(net, L, at)] if tkey(x) != tkey(cur)][0]
                 if tkey(o) in used: break
                 cur = o
-            out.append((net, L, M(t.GetWidth()), pts, seq))
+            if not any(x.IsLocked() for x in seq):            # a chain holding locked copper is not redrawn
+                out.append((net, L, M(t.GetWidth()), pts, seq))
     return out
 
 
@@ -510,11 +556,11 @@ if "pull" in PASSES:
             for j in range(min(n, i + 80), i + 1, -1):
                 sub = pts[i:j + 1]
                 cands = oct2(pts[i], pts[j])
-                if 3 < j - i <= 40: cands = cands + tri(pts[i], pts[j], plen(sub) + 0.05)
+                if 3 < j - i <= 40: cands = cands + tri(pts[i], pts[j], plen(sub) + A.slack)
                 for cand in cands:
                     if len(cand) >= j - i: continue
                     full = [pts[i]] + cand; save = plen(sub) - plen(full)
-                    if save < (-0.02 if ddr else -0.05): continue
+                    if save < (-0.02 if ddr else -A.slack): continue
                     if ddr and (save > A.matched_step or budget[net] + abs(save) > A.matched_budget): continue
                     if not nocross(L, full, sub): continue
                     if together(net, L, full, sub) and clear(net, L, full, w, own=OWN):
@@ -571,3 +617,7 @@ for net, L, w, pts, seq in chains():
 for k, v in sorted(stats.items()): print(f"{k:45s} {v}")
 print("matched-net length change (mm, per net max)", round(max(budget.values(), default=0), 3))
 b.Save(OUT)
+for ext in (".kicad_pro", ".kicad_dru"):
+    src, dst = os.path.splitext(IN)[0] + ext, os.path.splitext(OUT)[0] + ext
+    if os.path.exists(src) and os.path.abspath(src) != os.path.abspath(dst):
+        shutil.copyfile(src, dst)

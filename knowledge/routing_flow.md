@@ -161,3 +161,19 @@ then reported `nopath` for that island. A clearance search over every layer foun
   placement; rot 180 on the bottom half closed every pair to 0.03 mm.
 - **A rendered map finds what per-board checks miss.** The off-board connector, a part 80 mm from its channel and
   the empty half of the board were all found by looking at a coloured block map, not by any metric.
+
+## Re-routing the bench part of a board around a copied, locked cell (a private prototype, 2026-12)
+
+- **Keep the proven escapes.** Five nets left pads inside a dense copied cell more tightly than a 0.1 mm grid
+  router could reproduce at the fab clearances (no path at any halo that meets the 0.20 mm pad rule), although
+  their existing routes passed DRC. Restore those routes first (`tools/copy_net_copper.py`), then route the rest
+  around them; restoring them after the other nets collided with 6 of them. *measured*
+- **A failing net is boxed in.** Route ground and supply first, then longest first; when one fails, rip the nets
+  next to it, route it first and route them again. *measured*
+- **Refill zones before each net.** On stale fills the router treated pads as joined to copper that was gone.
+  *measured*
+- **SMD pads on a plane net need their own stub and via.** The router counted the plane under a pad as a
+  connection and placed none; DRC reported 10 open. `tools/stitch_pads.py`. *measured*
+- **Dead ends of the copied cell.** Where a locked branch only led to the old bench route, re-routing left it
+  dangling (twice: 6 and 2 segments). Remove it explicitly, list it for the cell's owner, and check the next
+  segment does not dangle in turn. *measured*
