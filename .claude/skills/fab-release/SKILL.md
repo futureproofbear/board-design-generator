@@ -60,6 +60,16 @@ Then run DRC with parity under the vendor's rule file, and `verify_board`, on th
 - **Check them:** run `fab_ready.py BOARD --outputs OUT/<board>-<vendor>`. Outputs must be complete and newer
   than the board. Open the Gerbers in a viewer (KiCad's GerbView or the vendor's online viewer) and look: an
   outline, layer order, drill hits and paste on the right pads.
+- **JLC part matching (measured, 2026-12):** JLC's BOM tool matches on the *Comment* column and the footprint;
+  it ignores the MPN column. With the value in Comment, about 20 of 67 lines matched wrongly (01005 parts for
+  0402 pads, 21.5k for 1.5k, X7R for a C0G snubber, an aluminium can for a polymer tantalum, 1 % for 0.1 %).
+  `fab_outputs.py --vendor jlc` therefore puts the part number in Comment. Review every line of their match
+  before you confirm.
+- **Vendor-only substitutes:** when a board house stocks an equivalent and not the design part, keep the design
+  part in the design and the generic BOM, and pass `--part-map MAP.csv` (Ref, MPN, Manufacturer, LCSC) for that
+  vendor's BOM only. The substitutions are listed in that package's `FAB_NOTES.md`.
+- **Fiducials per side:** `fab_ready` asks for fiducials only on a side with fine-pitch parts. A bottom with
+  passives only passes with none; say so in the notes, as the assembler may still add panel fiducials.
 - **Placement rotations:** for JLC, check them in their DFM preview. Their library's zero rotation differs from
   KiCad's for some packages, and a wrong rotation is assembled as drawn.
 

@@ -43,6 +43,9 @@ A layout is finished when all of these hold:
   track looks fixed. A power-stage part joined only by pours looks free, and is not.
 - **Schematic parity first.** A part you add goes into the design and the drawing at the end of its block, so
   no designator moves.
+- **Every footprint has its reference.** An emitter can drop one and leave `REF**` (a TPS12111 on a 2026-12
+  prototype): parity then reports one difference that looks like a schematic fault. Restore the reference from the
+  netlist before anything else.
 
 ## 1. Placement (`pcb-place-route`, `placement-practice`, `knowledge/placement.md`)
 
@@ -84,6 +87,10 @@ A layout is finished when all of these hold:
    - more than the minimum clearance where there is room.
 3. **Automation:**
    - Route net by net at the net-class width, with the clearance halo wide first and the fab minimum second.
+   - pcb-router (observed, 2026-12): it reads net classes from the project's net-class *patterns* only, so a
+     class assigned per net elsewhere routes at the default width; and it runs signal tracks through power pours
+     on signal layers. Rip gate-drive and control tracks that cross a high-current pour and re-route them outside
+     a moat of about 1.2 mm.
    - Refill the zones before every net.
    - A net that fails is boxed in by nets routed before it: rip those, route it first, route them again.
    - Where a dense cell's escapes are tighter than the router can reproduce at the fab rules, keep the proven
@@ -120,6 +127,8 @@ A layout is finished when all of these hold:
   - Kelvin pairs;
   - decoupling distance to the pin;
   - ground fill under the power stage;
+  - high-current pads joined to their pour solid, not by thermal spokes: a bus ground return on 0.35 mm spokes
+    carried about 3 A of its 15 A (2026-12 prototype);
   - test-point access.
 
   Check what each measure counts before trusting a zero: a probe that matches nothing reports a clean result.

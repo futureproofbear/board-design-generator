@@ -1,3 +1,4 @@
+<!-- doc: title="Vendor package for turnkey design and assembly" status=current date=2026-12-10 owner=futureproofbear -->
 # Vendor package for turnkey design and assembly
 
 For a direct order of a finished board from a board house (you send Gerbers, BOM and placement), use the

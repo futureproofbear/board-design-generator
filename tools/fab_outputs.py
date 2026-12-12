@@ -2,7 +2,7 @@
 
     "<KiCad>/bin/python.exe" -X utf8 tools/fab_outputs.py BOARD.kicad_pcb OUTDIR [--vendor generic|jlc|pcbway]
         [--pn-field MPN] [--mfr-field Manufacturer] [--lcsc-field LCSC] [--notes NOTES.md] [--step]
-        [--part-map MAP.csv]
+        [--part-map MAP.csv] [--owner NAME]
 
 Writes OUTDIR/<board>-<vendor>/:
   gerbers/        every enabled copper layer, both masks, pastes and silkscreens, and the outline (kicad-cli),
@@ -19,6 +19,7 @@ Writes OUTDIR/<board>-<vendor>/:
                       filling and capping, relaxed rules, special parts and stencil, test, export status)
   <board>.step        with --step, for the mechanical check
 
+--owner: the owner written into FAB_NOTES.md's doc header (status=generated; Kaki repos check doc headers).
 --part-map: a CSV (Ref, MPN, Manufacturer, LCSC) that replaces the board's fields for the listed references in this
 vendor's BOM only, e.g. the stocked equivalents one assembler carries; the board and the other vendors' files keep
 the design's parts. Every reference in it must exist on the board.
@@ -155,6 +156,8 @@ ew = max([T(d.GetWidth()) for d in b.GetDrawings() if d.GetLayer() == pcbnew.Edg
 holes = sum(1 for d in b.GetDrawings() if d.GetLayer() == pcbnew.Edge_Cuts and d.GetShape() == pcbnew.SHAPE_T_CIRCLE)
 vias = sum(1 for t in b.GetTracks() if t.Type() == pcbnew.PCB_VIA_T)
 with open(os.path.join(D, "FAB_NOTES.md"), "w", encoding="utf-8") as fh:
+    fh.write('<!-- doc: title="Fabrication notes: %s (%s)" status=generated date=%s owner=%s -->\n'
+             % (name, VENDOR, __import__("datetime").date.today().isoformat(), opt("--owner", "unassigned")))
     fh.write("# Fabrication notes: %s\n\n" % name)
     fh.write("| Item | Value |\n|---|---|\n")
     fh.write("| Board size | %.2f x %.2f mm (outline on Edge.Cuts; %d mounting holes drawn as cut-outs) |\n" % (T(bb.GetWidth()) - ew, T(bb.GetHeight()) - ew, holes))
@@ -170,7 +173,7 @@ with open(os.path.join(D, "FAB_NOTES.md"), "w", encoding="utf-8") as fh:
             fh.write("| %s | %s | %s | %s |\n" % (ln, ty, th, mat))
         fh.write("\n")
     if opt("--notes"):
-        fh.write("## Design notes\n\n" + open(opt("--notes"), encoding="utf-8").read() + "\n")
+        fh.write("## Design notes\n\n" + re.sub(r"\A\s*<!--\s*doc:.*?-->\s*", "", open(opt("--notes"), encoding="utf-8").read(), flags=re.S) + "\n")
     else:
         fh.write("## Design notes\n\nNone given (--notes): state copper weight, via filling and capping, relaxed rules the "
                  "vendor must confirm, special parts and stencil, electrical test, and the export status.\n")

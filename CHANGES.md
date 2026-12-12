@@ -4,6 +4,13 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
+## 2026-12-12 · notable · KAKI-427-layout-guide · #4
+- What: Board-layout, post-layout-analysis and fab-release skills; layout tools (tidy_routes splits tees and never touches locked copper, redraw45, route_metrics, stitch_pads, hole_keepout, hole_spot, clear_spot, copy_net_copper); fab_ready and fab_outputs (vendor BOM/CPL, FAB_NOTES with a generated doc header, `--part-map` for vendor-only substitutes, JLC Comment column carries the part number).
+- Why: Kaki-EPS bench prototype Board A went from a clean DRC to an orderable package; each step and trap found there is now a check or a skill step. Closes BDG-O-001.
+- Read first: .claude/skills/board-layout/SKILL.md, .claude/skills/fab-release/SKILL.md
+- Who needs to know: anyone placing, routing or ordering a board with bdgen (Kaki-EPS Board B, CJHo)
+- By: futureproofbear with Claude Code
+
 ## 2026-12-11 · backfilled · direct push to main · 2fe5316
 - What: Learnings: decoupling drawn at its IC, FPGA pin swaps against stale constraints
 - By: futureproofbear
