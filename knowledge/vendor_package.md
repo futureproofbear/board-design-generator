@@ -78,3 +78,21 @@ One script, read-only on the design sources, writes the package folder from scra
 
 Run it under the memory cap, in UTF-8 mode (`python -I -X utf8`), and keep the rename map, change notice and scan
 report beside the package folder, never inside it.
+
+## 6. Assembler part numbers (LCSC for JLCPCB)
+
+- **Look parts up in a full catalogue snapshot, not a search endpoint.** The jlcparts project publishes JLC's whole
+  catalogue as a split zip (`cache.zip`, `cache.z01`..) holding one SQLite file (about 3.7 GB unpacked; table
+  `jlc_components`: lcsc, mfr, manufacturer, package, stock, library_type, description). Join the parts with `cat
+  z01..zNN zip`, then extract with Python's zipfile after setting the member's `header_offset` to 4 (the split-archive
+  marker), since `unzip` refuses it and 7z may not be installed. One full-table scan matches every BOM part number exactly.
+  A community search API returned nothing for about a third of parts JLC does stock (e.g. a common 0402 MLCC), with no
+  error. How sure: observed (2026-12-12, 199 BOM lines).
+- **Take an alternate only under the BOM's own rule column**, and check stock against the order quantity (references x
+  boards), not just stock > 0: several exact matches had 1 to 14 pieces. A catalogue entry with stock 0 is still worth
+  its LCSC number (Global Sourcing or pre-order); entries numbered from C99000.. are Global Sourcing placeholders.
+- **Keep the numbers in a per-reference part map** passed to the vendor-package tool, with a reason per row, so the
+  turnkey BOM keeps the design parts and a regeneration does not lose them. How sure: observed.
+- **Fabricator option names change.** A stack-up named in fab notes (JLC "JLC06161H-3313") was renamed in the order
+  form ("JLC061611-3313A".."G"). Name the property that matters (here the L1-L2 prepreg) as well as the code. How sure:
+  observed.
