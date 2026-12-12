@@ -4,6 +4,13 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
+## 2026-12-12 · routine · kaki-check-status-fix · #6
+- What: tools/kaki_check.py fix: the git status output was stripped, so the first uncommitted file was misread and a branch with an entry could be told it had none.
+- Why: found while filing the Kaki-EPS change requests in Kaki-Stack (master copy Kaki-Stack tools/process/kaki_check.py, PR #97).
+- Read first: none
+- Who needs to know: none
+- By: cjho83 with Claude Code
+
 ## 2026-12-11 · backfilled · direct push to main · 2fe5316
 - What: Learnings: decoupling drawn at its IC, FPGA pin swaps against stale constraints
 - By: futureproofbear
