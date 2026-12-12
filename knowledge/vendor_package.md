@@ -1,3 +1,4 @@
+<!-- doc: title="Vendor package for turnkey design and assembly" status=current date=2026-12-12 owner=futureproofbear -->
 # Vendor package for turnkey design and assembly
 
 How to build the package a supplier quotes from and designs to, when the PCB layout, fabrication, part
