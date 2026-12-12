@@ -1,3 +1,4 @@
+<!-- doc: title="Routing practice: where signals run, what a finished route looks like, how to tidy it" status=draft date=2026-12-01 owner=futureproofbear -->
 # Routing practice: where signals run, what a finished route looks like, how to tidy it
 
 Rules for every net once the board is routed, and the scripted clean-up that gets an autorouted or

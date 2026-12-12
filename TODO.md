@@ -1,3 +1,4 @@
+<!-- doc: title="TODO" status=draft date=2026-12-01 owner=futureproofbear -->
 # TODO
 
 Outstanding work only. Anything finished is deleted rather than ticked -- the

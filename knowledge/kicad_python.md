@@ -1,3 +1,4 @@
+<!-- doc: title="KiCad scripting (pcbnew, kicad-cli)" status=draft date=2026-12-01 owner=futureproofbear -->
 # KiCad scripting (pcbnew, kicad-cli)
 
 - **Use KiCad's bundled Python** for anything that imports `pcbnew`; the system Python has no pcbnew.

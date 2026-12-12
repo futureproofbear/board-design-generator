@@ -1,3 +1,4 @@
+<!-- doc: title="Generating schematics from code" status=draft date=2026-12-01 owner=futureproofbear -->
 # Generating schematics from code
 
 - **The schematic must read like a person drew it: integrated, connected, organised by function.** A

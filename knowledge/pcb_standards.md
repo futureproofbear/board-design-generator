@@ -1,3 +1,4 @@
+<!-- doc: title="PCB build standards: IPC classes and ECSS design rules" status=draft date=2026-12-01 owner=futureproofbear -->
 # PCB build standards: IPC classes and ECSS design rules
 
 What the common build and design standards ask of a fine-pitch board, and how to choose one. The

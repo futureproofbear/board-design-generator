@@ -1,3 +1,4 @@
+<!-- doc: title="Design review: reliability and redundancy" status=draft date=2026-12-01 owner=futureproofbear -->
 # Design review: reliability and redundancy
 
 - **Part count says little about failure rate.** On a 2,000-part power board, resistors and capacitors

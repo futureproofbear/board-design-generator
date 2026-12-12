@@ -1,3 +1,4 @@
+<!-- doc: title="Placement" status=draft date=2026-12-01 owner=futureproofbear -->
 # Placement
 
 - **The block placer is in the framework** (`bdgen/layout/blocks.py`). On a private design (808 parts,

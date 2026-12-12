@@ -1,3 +1,4 @@
+<!-- doc: title="Learnings" status=current date=2026-12-01 owner=futureproofbear -->
 # Learnings
 
 Generic, reusable lessons from real designs: one file per topic. Each entry says what to do, why, where

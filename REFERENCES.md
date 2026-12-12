@@ -1,3 +1,4 @@
+<!-- doc: title="References" status=draft date=2026-12-01 owner=futureproofbear -->
 # References
 
 Every source this design rests on, and what depends on it.

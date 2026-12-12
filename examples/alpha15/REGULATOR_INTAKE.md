@@ -1,3 +1,4 @@
+<!-- doc: title="Replacing the six placeholder regulators — intake notes" status=draft date=2026-12-01 owner=futureproofbear -->
 # Replacing the six placeholder regulators — intake notes
 
 Six of the board's power converters are `mpn_placeholder` ADP7118 symbols,

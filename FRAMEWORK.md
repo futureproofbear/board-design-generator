@@ -1,3 +1,4 @@
+<!-- doc: title="Using bdgen as the board-design framework" status=draft date=2026-12-01 owner=futureproofbear -->
 # Using bdgen as the board-design framework
 
 bdgen is the shared framework for board design: parts, schematic, checks, placement, routing, and the
