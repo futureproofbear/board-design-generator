@@ -1,3 +1,4 @@
+<!-- doc: title="What a day of placement work taught, and the order it should have been done in" status=draft date=2026-12-01 owner=futureproofbear -->
 # What a day of placement work taught, and the order it should have been done in
 
 A record of one day spent taking this board's placement from "passes every metric"

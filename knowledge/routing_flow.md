@@ -1,3 +1,4 @@
+<!-- doc: title="Routing flow: critical by hand, the rest by autorouter, then cleanup" status=draft date=2026-12-01 owner=futureproofbear -->
 # Routing flow: critical by hand, the rest by autorouter, then cleanup
 
 - **Three steps** (practice from the person running the boards, adopted 2026-10 as the framework's

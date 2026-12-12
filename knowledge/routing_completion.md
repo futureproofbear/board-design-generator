@@ -1,3 +1,4 @@
+<!-- doc: title="Closing the last open connections on a dense board" status=draft date=2026-12-01 owner=futureproofbear -->
 # Closing the last open connections on a dense board
 
 The last few hundred open connections of a dense, partly hand-routed board, after the critical nets are

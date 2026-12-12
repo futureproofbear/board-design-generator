@@ -1,3 +1,4 @@
+<!-- doc: title="BGA fan-out and escape" status=draft date=2026-12-01 owner=futureproofbear -->
 # BGA fan-out and escape
 
 - **Fan out by script before any autorouting.** Dog-bone vias on a fixed pattern, shared or clamshell signals

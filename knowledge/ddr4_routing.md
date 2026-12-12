@@ -1,3 +1,4 @@
+<!-- doc: title="DDR4 routing" status=draft date=2026-12-01 owner=futureproofbear -->
 # DDR4 routing
 
 ## Placement decides most of it

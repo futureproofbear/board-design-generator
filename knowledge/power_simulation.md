@@ -1,3 +1,4 @@
+<!-- doc: title="Power-electronics simulation" status=draft date=2026-12-01 owner=futureproofbear -->
 # Power-electronics simulation
 
 How to simulate a power design with `bdgen.sim` so the result can be trusted and rerun: where test cases

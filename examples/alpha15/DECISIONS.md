@@ -1,3 +1,4 @@
+<!-- doc: title="Design decisions — ALPHA15 on PolarFire SoC" status=draft date=2026-12-01 owner=futureproofbear -->
 # Design decisions — ALPHA15 on PolarFire SoC
 
 ## D-001 — Target part is MPFS095T-1FCVG784I, not the FCVG484
