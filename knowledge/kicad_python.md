@@ -120,3 +120,34 @@
 - **A board writer can leave a bottom footprint flagged as front.** pcbnew reported `IsFlipped() == False` and layer
   F.Cu for parts whose pads are on B.Cu. Take a part's side from its pads' copper layers, not from the flag.
   *measured, same*
+- **Do not call `board.BuildConnectivity()` between adding vias and `ZONE_FILLER(board).Fill()`.** On a board with
+  a GND plane on an inner layer, every via added by script (with its net set) came back as a GND via: connectivity
+  ran before the zones were refilled, saw each via inside the old GND fill and gave it that net. Set the nets, fill,
+  save; let the reload build connectivity. 178 pour vias of six nets turned into GND before this was found.
+  *measured, KiCad 10, 2026-12 (a 4-layer power prototype, scripted pours with via arrays)*
+- **A script that resizes every zone to a new outline must skip rule areas** (`zone.GetIsRuleArea()`). The
+  emitter's "no pour" keep-outs round fine-pitch pins, resized to the whole board, emptied every fill with no
+  error. *measured, same*
+- **`zone.SetOutline(poly)` with a `SHAPE_POLY_SET` built in Python crashed pcbnew (segfault).** Edit the zone's
+  own outline instead: `zone.Outline().RemoveAllContours()`, then `zone.Outline().AddOutline(chain)` per contour.
+  *measured, same*
+- **Zones of one net, layer and priority that overlap are a DRC error** (`zones_intersect`), even with the same
+  settings. Union them first (`SHAPE_POLY_SET.BooleanAdd`) and write one zone. *measured, same*
+- **A router, or a DRC gate inside one, sees only the board's own design settings, not the fabricator's
+  `.kicad_dru`.** A scripted finish gated by DRC on the project rules reported 0 errors; the same board under the
+  fabricator's rule file had 17 `hole_to_hole` (0.4 mm against 0.5 mm, different nets), 8 pad-to-track clearance
+  faults at through-hole test points and 5 dangling tracks (a warning by default). Copy the `.kicad_dru` beside
+  every board the gate checks, raise `hole_to_hole` and `track_dangling` to errors in `rule_severities`, and give
+  the router's copy of the project the fabricator's different-net `min_hole_to_hole` (the router's grid reads only
+  that). Keep it out of the delivered project: as a board minimum it also applies to holes with no net, and failed
+  every mouse-bite hole (0.5 mm at 0.8 mm pitch). Likewise a board `min_hole_clearance` above the fabricator's
+  via-to-track figure overrides the rule file's looser via rule and failed 77 items. *measured, same*
+- **`footprint.SetField(name, value)` creates a new field visible on the front silk at the footprint origin.**
+  Copying part numbers and makers onto every footprint this way printed two 1.27 mm text lines over each part,
+  top side even for bottom parts: hundreds of silk-over-copper and silk-overlap warnings, and unreadable silk if
+  ordered. After `SetField`, take the field (`footprint.GetField(name)`), `SetVisible(False)` and put it on the fab
+  layer of the part's side. *measured, KiCad 10, 2026-12*
+- **When deciding a footprint's side from its pads, ignore pads with no copper layer.** Paste-only apertures of
+  an exposed pad have only a paste layer; a check that required every pad to be on the bottom copper left three
+  bottom QFN/SON parts flagged as front, which puts them on the wrong side of the placement file.
+  *measured, same*

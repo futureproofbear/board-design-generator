@@ -34,10 +34,9 @@ Every document with a doc header, by status, newest first. How to add a header: 
 
 ## Not yet indexed
 
-10 Markdown files have no doc header yet (0 are marked generated and left out). Add a header when you next touch one; mark old ones `record` or `superseded`.
+9 Markdown files have no doc header yet (0 are marked generated and left out). Add a header when you next touch one; mark old ones `record` or `superseded`.
 
 | Folder | Files without a header |
 |---|---|
 | `.` | 1 |
-| `.pytest_cache` | 1 |
 | `knowledge` | 8 |
