@@ -1,3 +1,4 @@
+<!-- doc: title="Emitting a board" status=draft date=2026-12-01 owner=futureproofbear -->
 ---
 name: pcb-emit
 description: Generate or modify the .kicad_pcb board file and its project constraints — footprint placement, pad-to-net binding, stackup, net classes and design rules. Use when working on bdgen/backends/kicad_pcb.py, when DRC on a generated board reports violations, or when adding placement logic.

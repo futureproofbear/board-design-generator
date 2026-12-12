@@ -1,3 +1,4 @@
+<!-- doc: title="Working together on a board (person and agent)" status=draft date=2026-12-01 owner=futureproofbear -->
 # Working together on a board (person and agent)
 
 - **Show, then route.** Before routing a group, show where its connections are, on which layer, and the

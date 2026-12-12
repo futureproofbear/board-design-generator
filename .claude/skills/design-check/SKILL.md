@@ -1,3 +1,4 @@
+<!-- doc: title="Verifying a design" status=draft date=2026-12-01 owner=futureproofbear -->
 ---
 name: design-check
 description: Run the full verification loop over a bdgen design — rules, headless KiCad ERC and DRC, spec comparison and pin-data provenance — and interpret what comes back. Use after any change to a design, a part or a rule, and before declaring anything finished.

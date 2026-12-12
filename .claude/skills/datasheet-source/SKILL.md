@@ -1,3 +1,4 @@
+<!-- doc: title="Getting a datasheet" status=draft date=2026-12-01 owner=futureproofbear -->
 ---
 name: datasheet-source
 description: Retrieve a datasheet or vendor pin table and extract usable text from it. Use before any task needing pin numbers, supply rails, package details or timing — and before concluding a document cannot be obtained.

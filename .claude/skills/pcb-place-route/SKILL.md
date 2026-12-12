@@ -1,3 +1,4 @@
+<!-- doc: title="Placing and routing a board" status=draft date=2026-12-01 owner=futureproofbear -->
 ---
 name: pcb-place-route
 description: Cluster, floorplan, place, legalise and route a bdgen design into a real .kicad_pcb, and interpret what comes back. Use when working on bdgen/layout/, when a placement looks wrong, when adding a layout constraint or rule, or before trusting any placement metric.

@@ -1,3 +1,4 @@
+<!-- doc: title="Auditing the rule engine" status=draft date=2026-12-01 owner=futureproofbear -->
 ---
 name: rule-auditor
 description: Adversarially audit the bdgen rule engine — prove each rule actually catches what it claims, and hunt for rules that pass designs they should reject. Use after adding or changing a rule, before trusting a clean check on a design headed for fabrication, or when a rule's output looks suspiciously quiet.
