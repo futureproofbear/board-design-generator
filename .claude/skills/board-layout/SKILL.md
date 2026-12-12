@@ -134,6 +134,15 @@ State:
 - the hidden designators;
 - what the board house must confirm (relaxed rules, via-in-pad filling).
 
+## 6. After layout
+
+- **Simulations and analyses on the copper** (stage 7): the `post-layout-analysis` skill. It chooses the items
+  that apply: power-stage parasitics and the switching edge for every converter, thermal, copper current,
+  switch-node coupling, and signal and power integrity only where there are fast edges.
+- **The order to a board house** (stage 8): the `fab-release` skill, with `tools/fab_ready.py` and
+  `tools/fab_outputs.py`. It covers fiducials, orderable part numbers, the vendor's file formats, what the quote
+  must confirm, and the export check.
+
 ## Tools named here
 
 | tool | what it does |

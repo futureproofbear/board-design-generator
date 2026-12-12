@@ -225,6 +225,12 @@ Gates proposed after a board passed "DRC" with fab-rule violations and an unfini
 - [ ] Treat a schematic-parity net conflict as a failure, not a warning.
 - [ ] Stub removal that checks connectivity after each deletion (blind deletion of dangling stubs opened a net).
 - [ ] `route_metrics.py` targets (0 jogs, odd angles, acute and unmitred corners) as a routing-stage gate.
+- [ ] `fab_outputs.py --vendor jlc`: a rotation-correction table for packages whose zero rotation in JLC's library
+      differs from KiCad's (checked by hand in their DFM preview today).
+- [ ] `fab_ready.py`: local fiducials near the finest-pitch parts, and paste-aperture checks for bare die and
+      bottom-terminated parts (today only the global fiducial count is checked).
+- [ ] Power-stage parasitic extraction as a tool (loop inductance from the routed copper into an ngspice deck);
+      the `post-layout-analysis` skill describes it, nothing automates it.
 - [ ] A generic, brief-driven practice review (current against width, hot and gate loops, switch-node area,
       Kelvin pairs, decoupling distance, test-point access); exists only as a design-specific script.
 

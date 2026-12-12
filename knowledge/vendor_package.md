@@ -1,5 +1,8 @@
 # Vendor package for turnkey design and assembly
 
+For a direct order of a finished board from a board house (you send Gerbers, BOM and placement), use the
+`fab-release` skill instead; this file is for contracting the layout, fabrication and assembly together.
+
 How to build the package a supplier quotes from and designs to, when the PCB layout, fabrication, part
 sourcing and assembly are bought turnkey. Learned on a processor board whose first package was built too early
 and had to be rebuilt after review.
