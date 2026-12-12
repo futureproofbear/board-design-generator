@@ -1,4 +1,3 @@
-<!-- doc: title="Adding a part to bdgen" status=draft date=2026-12-01 owner=futureproofbear -->
 ---
 name: part-intake
 description: Add a part to the bdgen library, or replace a part's placeholder pins with real ones. Use whenever a new component is introduced, a footprint or ordering code is in doubt, or `bdgen references` reports a part as placeholder or inferred.

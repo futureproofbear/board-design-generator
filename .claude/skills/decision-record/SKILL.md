@@ -1,4 +1,3 @@
-<!-- doc: title="Recording a decision" status=draft date=2026-12-01 owner=futureproofbear -->
 ---
 name: decision-record
 description: Record a load-bearing design decision in the design's DECISIONS.md (in the design repo; examples/alpha15/DECISIONS.md for the bundled example), or retract one that new evidence has overturned. Use when choosing a part, package, topology or rail structure, and whenever a previously recorded decision turns out to be wrong.

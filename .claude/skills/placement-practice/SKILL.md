@@ -1,4 +1,3 @@
-<!-- doc: title="Placement practice, and what this framework covers" status=draft date=2026-12-01 owner=futureproofbear -->
 ---
 name: placement-practice
 description: The checklist of standard PCB placement practice, with what bdgen can and cannot express for each item. Use before trusting a placement, when adding a layout rule or net weight, or when deciding whether a placement problem is a defect or a missing capability.

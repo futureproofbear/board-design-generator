@@ -13,19 +13,10 @@ Every document with a doc header, by status, newest first. How to add a header: 
 
 | Date | Document | Owner | Note |
 |---|---|---|---|
-| 2026-12-09 | [Schematic drawing quality](../.claude/skills/schematic-drawing/SKILL.md) | futureproofbear |  |
 | 2026-12-01 | [Using bdgen as the board-design framework](../FRAMEWORK.md) | futureproofbear |  |
 | 2026-12-01 | [References](../REFERENCES.md) | futureproofbear |  |
 | 2026-12-01 | [What a day of placement work taught, and the order it should have been done in](../RETROSPECTIVE.md) | futureproofbear |  |
 | 2026-12-01 | [TODO](../TODO.md) | futureproofbear |  |
-| 2026-12-01 | [Auditing the rule engine](../.claude/agents/rule-auditor.md) | futureproofbear |  |
-| 2026-12-01 | [Getting a datasheet](../.claude/skills/datasheet-source/SKILL.md) | futureproofbear |  |
-| 2026-12-01 | [Recording a decision](../.claude/skills/decision-record/SKILL.md) | futureproofbear |  |
-| 2026-12-01 | [Verifying a design](../.claude/skills/design-check/SKILL.md) | futureproofbear |  |
-| 2026-12-01 | [Adding a part to bdgen](../.claude/skills/part-intake/SKILL.md) | futureproofbear |  |
-| 2026-12-01 | [Emitting a board](../.claude/skills/pcb-emit/SKILL.md) | futureproofbear |  |
-| 2026-12-01 | [Placing and routing a board](../.claude/skills/pcb-place-route/SKILL.md) | futureproofbear |  |
-| 2026-12-01 | [Placement practice, and what this framework covers](../.claude/skills/placement-practice/SKILL.md) | futureproofbear |  |
 | 2026-12-01 | [Design decisions — ALPHA15 on PolarFire SoC](../examples/alpha15/DECISIONS.md) | futureproofbear |  |
 | 2026-12-01 | [Replacing the six placeholder regulators — intake notes](../examples/alpha15/REGULATOR_INTAKE.md) | futureproofbear |  |
 | 2026-12-01 | [BGA fan-out and escape](../knowledge/bga_escape.md) | futureproofbear |  |
@@ -43,11 +34,10 @@ Every document with a doc header, by status, newest first. How to add a header: 
 
 ## Not yet indexed
 
-11 Markdown files have no doc header yet (0 are marked generated and left out). Add a header when you next touch one; mark old ones `record` or `superseded`.
+10 Markdown files have no doc header yet (0 are marked generated and left out). Add a header when you next touch one; mark old ones `record` or `superseded`.
 
 | Folder | Files without a header |
 |---|---|
 | `.` | 1 |
-| `.claude/agents` | 1 |
-| `.claude/skills/stage-gates` | 1 |
+| `.pytest_cache` | 1 |
 | `knowledge` | 8 |

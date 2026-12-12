@@ -1,4 +1,3 @@
-<!-- doc: title="Schematic drawing quality" status=draft date=2026-12-09 owner=futureproofbear -->
 ---
 name: schematic-drawing
 description: Make a generated schematic read like a person drew it, and prove it with numbers. Use when changing a schematic generator's layout, before sending a schematic PDF to a reviewer, and whenever a review says the drawing is cluttered, overlapping or machine-made.

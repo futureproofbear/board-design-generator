@@ -64,8 +64,14 @@ def is_doc(path):
     p = "/" + path
     if any(part in p for part in GENERATED_PARTS):
         return False
-    if p.startswith(("/bdgen/", "/satbuild/", "/vendor/")):
+    if p.startswith(("/bdgen/", "/satbuild/", "/vendor/")) or "/.claude/" in p or "/.agents/" in p:
         return False
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            if f.readline().strip() == "---":  # YAML front matter (skills, agents): a header would break it
+                return False
+    except OSError:
+        pass
     return True
 
 

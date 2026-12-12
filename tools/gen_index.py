@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 HEADER = re.compile(r"<!--\s*doc:(.*?)-->", re.S)
-SKIP_DIRS = {".git", "node_modules", "vendor", "bdgen", "satbuild", "_build", ".venv", "venv", "__pycache__"}
+SKIP_DIRS = {".claude", ".agents", ".git", "node_modules", "vendor", "bdgen", "satbuild", "_build", ".venv", "venv", "__pycache__"}
 SKIP_NAMES = {"CHANGES.md", "OPEN.md", "AGENTS.md", "AGENTS.common.md", "CLAUDE.md", "pull_request_template.md", "INDEX.md"}
 ORDER = ["current", "draft", "record", "superseded"]
 OUT = os.path.join("docs", "INDEX.md")
@@ -50,6 +50,9 @@ def build():
             if not name.endswith(".md") or name in SKIP_NAMES:
                 continue
             path = os.path.relpath(os.path.join(root, name)).replace(os.sep, "/")
+            with open(path, encoding="utf-8", errors="replace") as f:
+                if f.readline().strip() == "---":  # YAML front matter (skills, agents): not indexed
+                    continue
             h = header(path)
             if h is None:
                 missing[os.path.dirname(path) or "."] += 1
