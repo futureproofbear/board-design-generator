@@ -91,7 +91,8 @@ def main():
             for line in git("diff", "--name-status", "--no-renames", mb, "HEAD").splitlines():
                 st, _, path = line.partition("\t")
                 (added if st == "A" else changed if st == "M" else []).append(path)
-            for line in git("status", "--porcelain", "-uall").splitlines():
+            status = subprocess.run(["git", "status", "--porcelain", "-uall"], capture_output=True, text=True).stdout
+            for line in status.splitlines():  # not stripped: the first column can be a space
                 path = line[3:]
                 (added if line.startswith("??") or line[0] == "A" else changed).append(path)
     elif branch in ("main", "master"):
