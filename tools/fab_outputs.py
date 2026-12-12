@@ -2,6 +2,7 @@
 
     "<KiCad>/bin/python.exe" -X utf8 tools/fab_outputs.py BOARD.kicad_pcb OUTDIR [--vendor generic|jlc|pcbway]
         [--pn-field MPN] [--mfr-field Manufacturer] [--lcsc-field LCSC] [--notes NOTES.md] [--step]
+        [--part-map MAP.csv]
 
 Writes OUTDIR/<board>-<vendor>/:
   gerbers/        every enabled copper layer, both masks, pastes and silkscreens, and the outline (kicad-cli),
@@ -10,13 +11,17 @@ Writes OUTDIR/<board>-<vendor>/:
   <board>.ipc         IPC-D-356 netlist (lets the board house compare its electrical test with the design)
   <board>-stats.txt   kicad-cli's board statistics (size, layers, holes, pads)
   bom-<vendor>.csv    one line per part number: references, quantity, value, footprint, manufacturer, part number
-                      (jlc: Comment, Designator, Footprint, LCSC Part #; pcbway: their column names)
+                      (jlc: Comment = the part number, Designator, Footprint, LCSC Part #; pcbway: their column names)
   cpl-<vendor>.csv    placement file from kicad-cli, in mm, both sides (jlc: Designator, Mid X, Mid Y, Layer,
                       Rotation; generic and pcbway: KiCad's columns)
   FAB_NOTES.md        what the order form cannot say: size, layer count, stack-up with every dielectric, copper
                       finish, from the board file; then the design's own notes (--notes: copper weight, via
                       filling and capping, relaxed rules, special parts and stencil, test, export status)
   <board>.step        with --step, for the mechanical check
+
+--part-map: a CSV (Ref, MPN, Manufacturer, LCSC) that replaces the board's fields for the listed references in this
+vendor's BOM only, e.g. the stocked equivalents one assembler carries; the board and the other vendors' files keep
+the design's parts. Every reference in it must exist on the board.
 
 Footprints that are not assembled (DNP, board-only, excluded from the BOM, no solderable pads, fiducials,
 mounting holes, net ties, bare test pads) are left out of the BOM and the placement file. Run tools/fab_ready.py
@@ -75,7 +80,20 @@ with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
 
 # ---- parts that are assembled
 EXEMPT = re.compile(r"fiducial|mountinghole|nettie|net_tie|testpoint_pad|logo|symbol", re.I)
-fld = lambda f, n: f.GetFieldText(n) if f.HasField(n) else ""
+_fld = lambda f, n: f.GetFieldText(n) if f.HasField(n) else ""
+PMAP = {}
+if opt("--part-map"):
+    for row in csv.DictReader(open(opt("--part-map"), encoding="utf-8-sig")):
+        PMAP[row["Ref"].strip()] = {PNF: row.get("MPN", "").strip(), MFF: row.get("Manufacturer", "").strip(),
+                                    LCF: row.get("LCSC", "").strip()}
+    missing = set(PMAP) - {f.GetReference() for f in b.GetFootprints()}
+    if missing:
+        sys.exit("--part-map names references not on the board: %s" % ", ".join(sorted(missing)))
+
+
+def fld(f, n):
+    o = PMAP.get(f.GetReference(), {}).get(n)
+    return o if o else _fld(f, n)
 parts = []
 for f in b.GetFootprints():
     if EXEMPT.search(f.GetFPIDAsString()) or f.IsDNP() or f.IsBoardOnly() or f.IsExcludedFromBOM():
@@ -93,9 +111,11 @@ bom = os.path.join(D, "bom-%s.csv" % VENDOR)
 with open(bom, "w", newline="", encoding="utf-8") as fh:
     w = csv.writer(fh)
     if VENDOR == "jlc":
-        w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #", "Manufacturer", "MPN"])
+        w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #", "Manufacturer", "MPN", "Value"])
+        # JLC's matcher searches the Comment column (with the footprint), not the MPN column: a bare value such as
+        # "100nF" matched 01005 parts to 0402 pads and 1.5k to 21.5k on Board A. Put the part number there.
         for (val, fp, mfr, pn, lc), fs in groups.items():
-            w.writerow([val, ",".join(x.GetReference() for x in fs), fp, lc, mfr, pn])
+            w.writerow([pn or val, ",".join(x.GetReference() for x in fs), fp, lc, mfr, pn, val])
     elif VENDOR == "pcbway":
         w.writerow(["Item #", "Designator", "Qty", "Manufacturer", "Mfg Part #", "Description / Value", "Package/Footprint", "Type"])
         for i, ((val, fp, mfr, pn, lc), fs) in enumerate(groups.items(), 1):
@@ -154,6 +174,13 @@ with open(os.path.join(D, "FAB_NOTES.md"), "w", encoding="utf-8") as fh:
     else:
         fh.write("## Design notes\n\nNone given (--notes): state copper weight, via filling and capping, relaxed rules the "
                  "vendor must confirm, special parts and stencil, electrical test, and the export status.\n")
+if PMAP:
+    with open(os.path.join(D, "FAB_NOTES.md"), "a", encoding="utf-8") as fh:
+        fh.write("\n## Parts substituted in this vendor's BOM (--part-map)\n\n| Ref | Design part | This order |\n|---|---|---|\n")
+        for f in sorted((f for f in b.GetFootprints() if f.GetReference() in PMAP), key=lambda f: f.GetReference()):
+            m = PMAP[f.GetReference()]
+            fh.write("| %s | %s %s | %s %s %s |\n" % (f.GetReference(), _fld(f, MFF), _fld(f, PNF), m[MFF], m[PNF],
+                                                       ("(%s)" % m[LCF]) if m[LCF] else ""))
 print("wrote", D)
 print("  gerbers and drill:", len(os.listdir(G)), "files; zip", os.path.basename(z))
 print("  BOM %d lines, %d parts; placement %d parts" % (len(groups), len(parts), sum(1 for r in rows if r["Ref"] in refs)))
