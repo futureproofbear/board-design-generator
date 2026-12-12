@@ -98,6 +98,12 @@ MCLASS = globs(A.matched_class)
 CL, SNAPCL, HOLECL = A.cl, A.snapcl, A.hole_cl
 IN, OUT = A.inp, A.out
 b = pcbnew.LoadBoard(IN); M, F = pcbnew.ToMM, pcbnew.FromMM
+# The defaults suit a fine-pitch board at 0.10 mm; a board with wider rules must pass its own (knowledge/routing_practice.md).
+_ds = b.GetDesignSettings()
+for _name, _mine, _board in (("--cl", CL, M(_ds.m_MinClearance)), ("--hole-cl", HOLECL, M(_ds.m_HoleClearance))):
+    if _mine + 1e-6 < _board:
+        print("WARNING: %s %.3f mm is below the board's own minimum %.3f mm; moved copper may fail DRC. "
+              "Pass the board's (and the fabricator's per-item) clearances." % (_name, _mine, _board))
 sn = lambda o: str(o.GetNetname()).split("/")[-1]
 isx = lambda n: matches(n, HS)
 allnets = {str(k).split("/")[-1] for k in b.GetNetsByName().keys()}
