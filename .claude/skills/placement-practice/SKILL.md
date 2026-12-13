@@ -86,6 +86,7 @@ own a part of the board.
 | Heavily interconnected blocks adjacent | derived | inter-block edge weight is the bipartition's cut objective |
 | Block cohesion measured and printed every run | rule + report | `provenance["block_cohesion"]`, `summary()["worst_block_radius_mm"]` |
 | A part in no declared block | reported | `FloorPlan.unassigned`; placed unconstrained rather than given an invented home |
+| Each BGA's ball field closed on the other side, except to its own decoupling, a clamshell partner on the same bus or a card standing above the board; feasibility judged by sites, not area density | rule | a `Keepout` (`bdgen/layout/blocks.py`) on the other side per BGA field, `Block.under_bga` for the decoupling; `knowledge/placement.md` |
 | **Blocks placed to suit the routing channels between them** | **missing** | the cut objective makes them adjacent; nothing reserves a channel |
 | **Region shapes other than rectangles** | **missing** | slicing floorplan, so L-shaped blocks are not expressible |
 | Repeated channels placed identically | declared | `Block.copy_of` (block placer): matched by connectivity (`match_copy`), same-size boxes; see `knowledge/placement.md` |

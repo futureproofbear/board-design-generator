@@ -4,6 +4,13 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
+## 2026-12-13 · notable · placement-bga-field-feasibility · #PR
+- What: knowledge/placement.md: a feasibility floorplan must close the other side under every BGA (own decoupling, same-bus clamshell partner or a card above only); area density alone called a board "fit" that left four BGAs without a site. placement-practice skill: the rule added to the floorplan table.
+- Why: found in a block-level placement study on a stack board, by applying the existing via-field lessons; the study had passed on area.
+- Read first: knowledge/placement.md (the new entry after "Budget the edge length")
+- Affects units: no
+- By: futureproofbear with Claude Code
+
 ## 2026-12-12 · notable · KAKI-427-boardB-p3-lessons · #7
 - What: lessons from routing a 4-layer power prototype: zone filling and connectivity order, zone outline editing, overlapping zones, router DRC gates and the fabricator's rule file, SetField visibility, side detection with paste-only pads, tidy-up clearances; assembler part-number lookup from a full catalogue snapshot (vendor_package.md §6). tidy_routes.py warns when --cl or --hole-cl is below the board's own minimum.
 - Why: each cost a debugging round on a prototype board (details stripped of design names).
