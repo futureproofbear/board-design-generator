@@ -8,6 +8,15 @@ description: Make a generated schematic read like a person drew it, and prove it
 A generated schematic is a review document. ERC passing says nothing about whether a person can read it.
 Learnings and numbers: `knowledge/schematic_generation.md` ("Drawing quality, measured").
 
+## The engine
+
+Generated schematics are drawn by `bdgen.readable` (`python -m bdgen.readable --design <generator.py> --plan <plan.py>
+--out <folder>`); a unit writes a page plan (interface: `bdgen/readable/run.py`), not its own drawing engine. A drawing
+change that any unit could use goes into the engine (a recipe, a data-sheet pin arrangement in `styles.py`) with the
+equivalence check below; a unit-only arrangement goes into the unit plan's `STYLES` (keyed by part key) or `RECIPES`.
+Compare two generations with `PYTHONHASHSEED=0` on both sides; the engine is not stable across hash seeds on every
+page.
+
 ## The rule for every drawing change
 
 The netlist must come out identical: same parts, references, values and fields, same pins on every net,

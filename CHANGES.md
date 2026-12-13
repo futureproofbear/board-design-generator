@@ -4,6 +4,13 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
+## 2026-12-13 · notable · COM-O-013-readable-schematic-engine · #PR
+- What: the readable-schematic engine moves into bdgen as `bdgen.readable` (`python -m bdgen.readable --design <generator.py> --plan <plan.py> --out <folder>`): page plan, recipes, data-sheet pin styles, router, project writer, netlist pin check, ERC and drawing check. Everything unit-specific (pages, styles of its own parts, symbol units, library, project and title-block names) comes from the unit's plan; unit styles may be keyed by part key, and unused ones are reported. Tests: tests/test_readable.py (a small design drawn and checked; skips without KiCad). knowledge/schematic_generation.md and the schematic-drawing skill point at it.
+- Why: two design repos carried copies of one engine kept in step by hand (Kaki-Comms OPEN COM-O-013). Proof: drawn from one design repo's own plan, the bdgen engine gives the same 30 pages byte for byte as that repo's copy (fixed hash seed), netlist 609 parts / 2050 pins 0 wrong, ERC 0, 7 drawing problems; again on that repo's working copy of 2026-12-13 (612 parts / 2056 pins). Also: the default styles gain the TPS3431 -Q1 ordering code.
+- Read first: bdgen/readable/run.py (plan interface), knowledge/schematic_generation.md "The readable-schematic engine"
+- Affects units: Kaki-Comms and Kaki-OBC may switch to the bdgen engine; no change needed until they do
+- By: futureproofbear with Claude Code
+
 ## 2026-12-12 · notable · KAKI-427-boardB-p3-lessons · #7
 - What: lessons from routing a 4-layer power prototype: zone filling and connectivity order, zone outline editing, overlapping zones, router DRC gates and the fabricator's rule file, SetField visibility, side detection with paste-only pads, tidy-up clearances; assembler part-number lookup from a full catalogue snapshot (vendor_package.md §6). tidy_routes.py warns when --cl or --hole-cl is below the board's own minimum.
 - Why: each cost a debugging round on a prototype board (details stripped of design names).

@@ -29,7 +29,7 @@
 - **Superseded: one script per sheet, a short wire stub and a net label on every pin.** Connectivity by net
   name works for ERC and the netlist, but the result reads as machine-made (see above). Keep connectivity by
   net name inside the circuit code; draw the page from the plan. *measured, a private design, 2026-10;
-  superseded 2026-11*
+  superseded 2026-11* The engine that replaces it is `bdgen.readable` (see "The readable-schematic engine" below).
 - **Two layout passes**: the first measures each group's height, the second lays the columns out so groups
   do not split across columns.
 - **Every pin of a placed unit must get a net or an explicit no-connect**; fail the build otherwise. Unknown
@@ -140,3 +140,24 @@ text, wires through labels, notes full of internal references.
   while another page showed a driver was checked by tracing every driver, pull and power-up state; the note
   was right (open-drain drivers only, a defined default). Keep the note as a part note and put the trace in
   the design notes.
+
+
+## The readable-schematic engine (`bdgen.readable`)
+
+One engine for every unit: a bdgen design drawn page by page from the unit's page plan (`python -m bdgen.readable
+--design <generator.py> --plan <plan.py> --out <folder>`; plan interface in `bdgen/readable/run.py`). It writes the
+KiCad project, then checks KiCad's exported netlist against the design pin by pin, runs ERC and the drawing check.
+Unit-specific things stay in the unit's plan: pages, placement overrides, styles of its own parts, symbol units, the
+library and project names and the title block. Keep a unit's drawing changes in the engine only when they are generic
+(a recipe for a circuit kind, a data-sheet pin arrangement of a public part). *measured, a private design, 2026-12:
+moved from two design repos, the same 30 pages byte for byte, netlist 0 wrong pins, ERC 0*
+
+- **Fix the hash seed when comparing two generations.** The engine's results depend on set iteration order on a few
+  pages, so two runs of the same code can differ (`PYTHONHASHSEED` differs per process). Compare with
+  `PYTHONHASHSEED=0` on both sides, or compare the netlist (`python -m bdgen.readable.netcompare`), not the files.
+  *measured, 2026-12: 2 of 30 pages differed between two runs of one generator; identical with a fixed seed*
+- **Key a part's style so that it survives an MPN change.** Styles keyed by the generated symbol's name (the
+  sanitised MPN) are dropped without a word when the MPN changes, and the page overflows (a private design: 7 drawing
+  problems became 80 after one ordering-code change). Key the unit's own styles by the bdgen part key where you can;
+  the engine also reports every unit style entry that matched no drawn part. *measured, 2026-12*
+
