@@ -218,3 +218,24 @@ deliberately left to the placer. Finding this by routing cost a full routing run
   about 35% full. Reserve a via site per signal pin of every dense part at placement time, and keep a
   part's other-side neighbours off its pads, so an in-pad or dog-bone via stays possible. *measured, a
   private design, 2026-12*
+
+## Support and bench parts by function (a private 6-layer power prototype, 2026-12)
+
+- **Each group beside what it serves.** The bench parts had been placed where room was: pull-ups 20 mm from their
+  header, a local regulator by the input terminal, test points in empty areas. Moved into groups (the pull-up row
+  above its header, the regulator between the amplifier it feeds and the DAQ header, each test point beside the
+  connector or block it measures), the routes shortened by themselves: 529 to 480 track pieces, every net
+  routed. *measured*
+- **Bulk capacitors at the terminal they serve.** The output bulk capacitor sat by the input terminal; the design
+  notes put it at the output terminal for the bench leads. *observed*
+- **A filter capacitor at the pin, on the pin's side.** A 1 nF filter on a comparator input sat 4 mm away on the
+  other side: it filtered the trace, not the pin. Moved to 0.46 mm on the same side. *measured*
+- **A ground pad 2-2.5 mm from every fast switching node's test pad** (tip-and-barrel adapter or ground spring);
+  the nearest ground loop had been 5.2 mm away, too far for either. *measured*
+- **Mounting holes need a copper keep-out, not only a placement keep-out.** A hole spot checked against pads,
+  tracks and courtyards still sat in the solar-input pour, under the screw head; found only on the copper plot.
+  `tools/hole_keepout.py` (3.2 mm radius for M3, all layers). *observed*
+- **Which parts are fixed comes from the brief.** On a board with a copied, locked cell, "tied to locked copper"
+  classified pour-joined power parts as free and bench parts with locked stitching vias as fixed. *measured*
+- **Cutting the outline.** 96 x 90 to 86 x 60 mm (40 % less area) by moving the outliers in; on a 6-layer board
+  with ENIG and filled vias most of the price is fixed, so the saving is well under 40 %. *observed*

@@ -11,6 +11,13 @@ Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and
 - Affects units: no (lessons only)
 - By: cjho83 with Claude Code
 
+## 2026-12-12 · notable · KAKI-427-layout-guide · #4
+- What: Board-layout, post-layout-analysis and fab-release skills; layout tools (tidy_routes splits tees and never touches locked copper, redraw45, route_metrics, stitch_pads, hole_keepout, hole_spot, clear_spot, copy_net_copper); 2026-12-13: the route-tidy finishers from Kaki-EPS Boards A and B (angle_fix, octi_reroute, tidy_pipeline.sh, clearances as options, Kaki-EPS EPS-O-040) and their lessons (a tidy pass can open a near-T junction, DRC with opens after every pass; DRC only on a board saved with refilled zones); fab_ready and fab_outputs (vendor BOM/CPL, FAB_NOTES with a generated doc header, `--part-map` for vendor-only substitutes, JLC Comment column carries the part number).
+- Why: Kaki-EPS bench prototype Board A went from a clean DRC to an orderable package; each step and trap found there is now a check or a skill step. Closes BDG-O-001. The finishers took both Kaki-EPS bench boards to 0 jogs, odd angles, acute and unmitred corners (cjho83).
+- Read first: .claude/skills/board-layout/SKILL.md, .claude/skills/fab-release/SKILL.md
+- Who needs to know: anyone placing, routing or ordering a board with bdgen (Kaki-EPS Board B, CJHo)
+- By: futureproofbear with Claude Code (finishers by cjho83 with Claude Code)
+
 ## 2026-12-12 · notable · KAKI-427-boardB-p3-lessons · #7
 - What: lessons from routing a 4-layer power prototype: zone filling and connectivity order, zone outline editing, overlapping zones, router DRC gates and the fabricator's rule file, SetField visibility, side detection with paste-only pads, tidy-up clearances; assembler part-number lookup from a full catalogue snapshot (vendor_package.md §6). tidy_routes.py warns when --cl or --hole-cl is below the board's own minimum.
 - Why: each cost a debugging round on a prototype board (details stripped of design names).
