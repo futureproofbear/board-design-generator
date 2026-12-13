@@ -120,6 +120,17 @@
 - **A board writer can leave a bottom footprint flagged as front.** pcbnew reported `IsFlipped() == False` and layer
   F.Cu for parts whose pads are on B.Cu. Take a part's side from its pads' copper layers, not from the flag.
   *measured, same*
+- **`GetDrawings()` fails the same way as `GetTracks()` (above)** once a zone or track has been removed in the
+  run: read the outline and holes before removing anything. A tool re-run on its own output (replacing earlier
+  keep-outs) hit it. *measured, KiCad 10, 2026-12*
+- **UUIDs in a DRC JSON go stale after a zone refill re-saves the board**: deleting the reported items by UUID
+  then misses. Match by net, layer, length and position instead. *measured, KiCad 10, 2026-12*
+- **Saving a board writes its project file.** A board loaded without its `.kicad_pro` carries KiCad's default
+  rules, and `SaveBoard` writes them into the output's `.kicad_pro`: 15-16 false clearance errors on the next DRC.
+  Copy the source's `.kicad_pro` and `.kicad_dru` beside the output (`tools/_boardgeo.save`); `tidy_routes.py`
+  refuses an input without one. *measured, KiCad 10, 2026-12*
+- **shapely in KiCad's Python.** It is not bundled and PYTHONPATH is ignored: install it into a folder with that
+  Python's version and put the folder on `sys.path` (`--pylib` / `BDGEN_PYLIB`, `tools/_boardgeo.py`). *measured*
 - **Do not call `board.BuildConnectivity()` between adding vias and `ZONE_FILLER(board).Fill()`.** On a board with
   a GND plane on an inner layer, every via added by script (with its net set) came back as a GND via: connectivity
   ran before the zones were refilled, saw each via inside the old GND fill and gave it that net. Set the nets, fill,

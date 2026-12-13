@@ -215,6 +215,26 @@ positions.
 
 ## Routing
 
+Gates proposed after a board passed "DRC" with fab-rule violations and an unfinished look (2026-12):
+
+- [ ] `drc_gate.py` counts warnings by default, not only errors (the fab-blocking warning classes already fail
+      `verify_board`; the gate should agree).
+- [ ] Refuse a verdict when the board has no fab rule file beside it or the project's silk clearance is 0
+      (KiCad then skips silk checks).
+- [ ] Check every footprint's side against its pads' layers (a footprint declared on F.Cu with B.Cu pads is
+      invisible to DRC and lands on the wrong side of the position file).
+- [ ] Treat a schematic-parity net conflict as a failure, not a warning.
+- [ ] Stub removal that checks connectivity after each deletion (blind deletion of dangling stubs opened a net).
+- [ ] `route_metrics.py` targets (0 jogs, odd angles, acute and unmitred corners) as a routing-stage gate.
+- [ ] `fab_outputs.py --vendor jlc`: a rotation-correction table for packages whose zero rotation in JLC's library
+      differs from KiCad's (checked by hand in their DFM preview today).
+- [ ] `fab_ready.py`: local fiducials near the finest-pitch parts, and paste-aperture checks for bare die and
+      bottom-terminated parts (today only the global fiducial count is checked).
+- [ ] Power-stage parasitic extraction as a tool (loop inductance from the routed copper into an ngspice deck);
+      the `post-layout-analysis` skill describes it, nothing automates it.
+- [ ] A generic, brief-driven practice review (current against width, hot and gate loops, switch-node area,
+      Kelvin pairs, decoupling distance, test-point access); exists only as a design-specific script.
+
 `bdgen/layout/route.py` exists -- A* over a multi-layer grid, rip-up and reroute,
 via stitching, reference-plane awareness, net ordering by criticality. 51.7%
 complete on this board.
