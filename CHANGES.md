@@ -4,6 +4,13 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
+## 2026-12-13 · notable · claude/project-thread-kszsi6 · #10
+- What: two power-simulation lessons in knowledge/power_simulation.md: behavioural outputs must draw their load from their supply (with lower bounds on drain checks), and simulation decks read part values from the generated netlist with a repository gate against the schematic and BOM.
+- Why: a design repo's drain check passed with a negative current, and its decks kept retyped values after schematic changes and a part swap.
+- Read first: knowledge/power_simulation.md (last two sections)
+- Affects units: no (lessons only)
+- By: cjho83 with Claude Code
+
 ## 2026-12-12 · notable · KAKI-427-boardB-p3-lessons · #7
 - What: lessons from routing a 4-layer power prototype: zone filling and connectivity order, zone outline editing, overlapping zones, router DRC gates and the fabricator's rule file, SetField visibility, side detection with paste-only pads, tidy-up clearances; assembler part-number lookup from a full catalogue snapshot (vendor_package.md §6). tidy_routes.py warns when --cl or --hole-cl is below the board's own minimum.
 - Why: each cost a debugging round on a prototype board (details stripped of design names).
