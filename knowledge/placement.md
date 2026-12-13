@@ -55,6 +55,16 @@
   79 mm on three edges, and a stack connector that had been put along one of those edges had to move inward.
   The edge, not the area, decided where things went.
   *measured, a private design, 2026-11*
+- **A feasibility floorplan must close the other side under every BGA, or area density will say "fits" when
+  it does not.** A block-level study by block area against board area per side put six 16 x 20 mm BGA drives, a
+  standoff-mounted M.2 card, a SoC and three DRAMs on one 96 x 90 mm board at about 69 % / 57 % density and
+  called it a fit. With each BGA's ball field closed on the other side to everything but its own decoupling, a
+  clamshell partner on the same bus or a card standing above the board, four of the six drives had no site; even
+  without the card, two had none. Parts on independent links (one PCIe link per drive) cannot clamshell, so they
+  cost their area on both sides. From the first sketch: draw each BGA's ball field as a keep-out on the other
+  side, let only same-bus parts back to back (mirrored pin-out), and use the bottom under a standoff-mounted card
+  (free, since the card stands above the top) for bottom BGAs. *observed (block-level study, not routed), a
+  private design, 2026-12*
 - **Placeholder connectors understate area; do not count real parts as relief.** Screw-locked fine-pitch
   connectors are no smaller than 2.54 mm headers. The flanges and the horizontal body depth (6-9 mm) cancel the
   finer pitch. Replacing 2.54 mm placeholders with the chosen parts added 500 mm² of top courtyard and
