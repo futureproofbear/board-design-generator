@@ -42,6 +42,13 @@ The checks are `tools/route_audit.py`, `tools/overlap_joints.py`, `tools/pair_to
 - **Edge distance.** Keep copper the edge clearance plus half the outline's line width inside the edge,
   and treat edge-cut circles (mounting holes) as edge too ([routing_completion.md](routing_completion.md)).
   The tidy and move tools check both.
+- **Give the tidy-up the board's real clearances.** Its defaults are for a fine-pitch board; on a board with
+  0.15 mm copper rules and a 0.2 mm rule to through-hole pads, the defaults pulled tracks 0.13 to 0.15 mm from
+  test-point pads and onto the edge of an inner slot: 14 DRC errors and one net opened. Run it with the larger
+  of the board and fabricator clearances (pad-to-track, hole, edge) plus a small margin, refill zones, run DRC
+  under the fabricator's rules, and put back the original copper of any net the tidy broke (copy that net's
+  tracks from the input board). With that it halved the jogs and cut right-angle corners by two thirds at no
+  DRC cost. *measured, 2026-12 (4-layer power prototype)*
 - **Teardrops last.** Add teardrops on pads and vias after the routing is final: every later edit has to
   work around them, and a tidy-up that moves a track end leaves the old teardrop behind. They are needed
   where the build standard relies on the 90-degree breakout allowance ([pcb_standards.md](pcb_standards.md)).
