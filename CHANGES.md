@@ -11,6 +11,13 @@ Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and
 - Affects units: no
 - By: futureproofbear with Claude Code
 
+## 2026-12-13 · notable · claude/project-thread-kszsi6 · #10
+- What: two power-simulation lessons in knowledge/power_simulation.md: behavioural outputs must draw their load from their supply (with lower bounds on drain checks), and simulation decks read part values from the generated netlist with a repository gate against the schematic and BOM.
+- Why: a design repo's drain check passed with a negative current, and its decks kept retyped values after schematic changes and a part swap.
+- Read first: knowledge/power_simulation.md (last two sections)
+- Affects units: no (lessons only)
+- By: cjho83 with Claude Code
+
 ## 2026-12-12 · notable · KAKI-427-layout-guide · #4
 - What: Board-layout, post-layout-analysis and fab-release skills; layout tools (tidy_routes splits tees and never touches locked copper, redraw45, route_metrics, stitch_pads, hole_keepout, hole_spot, clear_spot, copy_net_copper); 2026-12-13: the route-tidy finishers from Kaki-EPS Boards A and B (angle_fix, octi_reroute, tidy_pipeline.sh, clearances as options, Kaki-EPS EPS-O-040) and their lessons (a tidy pass can open a near-T junction, DRC with opens after every pass; DRC only on a board saved with refilled zones); fab_ready and fab_outputs (vendor BOM/CPL, FAB_NOTES with a generated doc header, `--part-map` for vendor-only substitutes, JLC Comment column carries the part number).
 - Why: Kaki-EPS bench prototype Board A went from a clean DRC to an orderable package; each step and trap found there is now a check or a skill step. Closes BDG-O-001. The finishers took both Kaki-EPS bench boards to 0 jogs, odd angles, acute and unmitred corners (cjho83).

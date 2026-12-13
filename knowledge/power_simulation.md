@@ -85,3 +85,24 @@ about 2.5 V for a 9S triple-junction string. With the scaled model an irradiance
 MPPT showed 98.8 % of maximum power at 60 % sun; the single-diode form gives 0 to 56 % at 10 % sun for the same
 hardware setpoint. Use the scaled model for loop dynamics only, and judge tracking accuracy with the single-diode
 form. **measured** (a private design, 2026-11-29)
+
+## A behavioural regulator or logic output must draw its load from its supply
+
+A behavioural LDO or comparator output written as a voltage source to ground (`B out 0 V=...` or `E`) delivers its
+load current from ground, so the supply that feeds it in reality never sees that current. In a private design's
+quiescent-drain check this showed a negative drain (-1.7 µA) and passed; with each output's current mirrored back into
+its input (a 0 V sense source on the output and a current-controlled source `F` from the input pin, plus the part's
+own quiescent current) the same circuit drew 6.7 µA and failed its 6 µA allocation. Mirror every behavioural output's
+current into its supply, and give drain or current checks a lower bound (at least the sum of the known resistive
+paths), so a sign error cannot pass. **measured** (a private design, 2026-12-13)
+
+## Read part values from the generated netlist, do not retype them
+
+Simulation decks that retyped resistor values kept the old ones after a schematic change (a divider changed from
+698k/100k to 680k/97.6k; three comparator thresholds moved 20-40 mV unseen), and a part swap (inductor) was not
+carried into a switching bench and two thermal studies. Build each simulated R, C and L line from the generated
+netlist by reference designator, keep data-sheet data (DCR, L(I), R_DS(on), C_oss) in one parts file keyed by part
+number with its source, and gate the repository check on: every committed simulation netlist's R/C/L value equals the
+schematic value (tolerance-corner cases excepted), and every parts-file role equals the netlist value and the BOM part
+number. Delete simulation outputs of cases that are no longer run; the gate otherwise finds stale values in them.
+**measured** (a private design, 2026-12-13)
