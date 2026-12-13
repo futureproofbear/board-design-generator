@@ -105,6 +105,15 @@ A layout is finished when all of these hold:
    - At the default `--cl` it pulls tracks into the fab's pad rule.
 2. `tools/redraw45.py IN OUT --pylib DIR`, repeated until it re-draws nothing. It re-draws what is left as 1-3
    runs with 45-degree turns and legs of 0.3 mm or more, clearance-checked.
+   - Then `tools/angle_fix.py` (moves unlocked vias and joints up to 0.35 mm, slides pad ends inside the pad,
+     mitres right angles, collapses jogs) and `tools/octi_reroute.py` (re-routes a chain still bad as a 0/45/90
+     A* path with legs of 0.25 mm or more, or short windows of it when the whole chain does not fit).
+   - `tools/tidy_pipeline.sh BOARD [WORKDIR]` runs the tidy once and three rounds of redraw45, angle_fix and
+     octi_reroute, printing the unconnected count, the DRC errors and the route metrics after every step. On two
+     prototype boards it took the human-drawn metrics to 0.
+   - **Every tidy pass can open a near-T junction** (a track that ends close to, but not exactly on, another
+     track of its net). Run DRC with unconnected items after each pass, not only at the end; if the count rises,
+     take the board from the step before for that net.
 3. **Dead ends.** A dangling report is copper going nowhere. A locked piece that dangles after a re-route is
    usually a branch of the copied cell whose continuation you moved. Remove it explicitly, list it, and check
    that the next segment does not dangle in turn.
@@ -159,6 +168,9 @@ State:
 | `tools/tidy_routes.py` | string-pull, mitre, merge; splits mid-segment tees; never touches locked copper |
 | `tools/redraw45.py` | re-draws what the tidy leaves as 45-degree runs (shapely) |
 | `tools/route_metrics.py` | jogs, odd angles, acute and unmitred corners, mitre legs counted apart |
+| `tools/angle_fix.py` | moves vias and joints, slides pad ends, mitres right angles, collapses jogs (shapely) |
+| `tools/octi_reroute.py` | re-routes bad chains, or short windows of them, as 0/45/90 paths (shapely, numpy) |
+| `tools/tidy_pipeline.sh` | tidy, then rounds of redraw45, angle_fix, octi_reroute, with opens and metrics per step |
 | `tools/stitch_pads.py` | stub and via to the plane for SMD pads on plane nets (shapely) |
 | `tools/copy_net_copper.py` | keep a net's proven route from another version of the board |
 | `tools/clear_spot.py` | clear spots for a via or a moved footprint (shapely) |

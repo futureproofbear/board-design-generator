@@ -146,3 +146,21 @@ Guard rails, each one learned from a failure or a near miss:
   cost from 10 to 30 cut vias 227 to 200 but boxed in one net; keep whichever result is complete. *measured*
 - **Look at the copper.** Lone via pairs in open space and long diagonals across the board read as machine output
   and are found on a layer plot, not by any count. *observed*
+
+## Lessons from finishing two prototype boards to the human-drawn metrics (2026-12-13)
+
+- **Tidy passes can open a near-T junction.** `tidy_routes.py` (snap and pull) and `redraw45.py` both dropped a
+  connection where a track ended close to, but not exactly on, another track of its net: the end was not taken as
+  an anchor, the host track was redrawn, and the end was left in the air. Three nets on two boards (a
+  compensation node, a supply and a blocking line). Run DRC with unconnected items after every tidy pass, not only
+  at the end; `tools/tidy_pipeline.sh` prints the count per step. *measured*
+- **What redraw45 leaves, moving the fixed points clears.** The last odd angles and jogs sat at vias and joints a
+  fraction of a millimetre off the 45-degree lines, and at track ends on pads off the router's grid. Moving an
+  unlocked via or joint by up to 0.35 mm, or sliding a track end inside its pad, with every move clearance-checked
+  (`tools/angle_fix.py`), then re-routing whatever chain is still bad as a 0/45/90 A* path with legs of 0.25 mm or
+  more (`tools/octi_reroute.py`, with short windows when the whole chain does not fit) took both boards to 0 jogs,
+  0 odd angles, 0 acute and 0 unmitred corners. *measured*
+- **Run DRC on a board saved with refilled zones.** A DRC run straight on a board whose tracks moved, without a
+  zone refill, reports the stale fills as clearance errors against the new copper (one tidy round on a 4-layer
+  board: 10 errors, all gone after a refill). Refill (`ZONE_FILLER`) and save, or use `kicad-cli pcb drc
+  --refill-zones` (refills in memory, does not save). *measured*

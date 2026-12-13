@@ -8,6 +8,7 @@ IDs: `BDG-O-nnn`, never reused. Seeded 2026-12-12 from the process scan; add a r
 
 | ID | Since | Type | Item | Owner | Link |
 |---|---|---|---|---|---|
+| BDG-O-002 | 2026-12-13 | action | tidy_routes.py (snap, pull) and redraw45.py can open a near-T junction: an end close to, but not exactly on, another track of its net is not taken as an anchor. Treat an end within the host track's half width as a T (split the host there) before pulling, and add a regression case; until then run DRC with opens after every pass (knowledge/routing_practice.md) | futureproofbear | [routing_practice](knowledge/routing_practice.md) |
 
 ## Closed
 
