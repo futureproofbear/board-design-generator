@@ -12,8 +12,9 @@ on the outer layers longer than --outer-max mm (a run is a connected piece of on
 KiCad's DRC cannot express a per-layer length limit, which is why this lives here
 (knowledge/routing_practice.md).
 
-The dangling-end test here joins by overlap, like KiCad. For joints that hold only by overlapping copper
-(the stricter test), use tools/overlap_joints.py.
+The dangling-end test here joins by overlap, like KiCad: a track end counts as joined when its round end (half the
+track width around the end point) reaches a pad or another track of the net, not only its centre point. For
+joints that hold only by overlapping copper (the stricter test), use tools/overlap_joints.py.
 
 Options:
     --outer LAYERS      outer copper layers, KiCad names (default: F.Cu,B.Cu)
@@ -96,10 +97,11 @@ def touches(net, L, xy, self):
     if len(ends[(net, L, xy)]) > 1: return True
     for v in viaby[net]:
         if math.dist(K(v.GetPosition()), xy) <= M(v.GetWidth(L)) / 2 + 1e-3: return True
+    r = self.GetWidth() // 2              # the round end's copper, not its centre point: KiCad joins by shape
     for p in padsby[net]:
-        if p.IsOnLayer(L) and p.HitTest(P): return True
+        if p.IsOnLayer(L) and p.HitTest(P, r): return True
     for t in trkby[(net, L)]:
-        if t is not self and t.HitTest(P, 0): return True
+        if t is not self and t.HitTest(P, r): return True
     for z in zby[net]:
         if z.IsOnLayer(L) and z.HitTestFilledArea(L, P): return True
     return False
