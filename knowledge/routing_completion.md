@@ -126,7 +126,9 @@ straight site had no path within 3 mm at all. *measured, 2026-11*
 - **Removing dangling copper exposes the next piece of a chain.** One cleanup round takes off the dangling
   end; the piece behind it then dangles. Loop until DRC shows nothing new, or remove the whole new copper
   of a failed net at once by comparing item UUIDs with the base board. A fine-grid maze path drawn as a
-  staircase of 0.035 mm pieces needed 20 rounds before it was removed whole. *measured*
+  staircase of 0.035 mm pieces needed 20 rounds before it was removed whole. *measured* Deleting a via that
+  joins only one layer does the same: its track then dangles. Delete the via together with its stub back to the
+  first joint, and re-run the audit. *observed, a private design, 2026-12*
 - **Simplify maze paths before writing them**: merge collinear cells into segments, or the board fills with
   tiny tracks.
 

@@ -19,7 +19,10 @@
   and keeps its orientation; bdgen mirrors y and negates the angle. Same pads at 0 and 180 degrees, swapped
   at 90 and 270. Convert at every boundary (CSV, another placer's output): bdgen = -KiCad on the bottom.
   Reading a KiCad placement without it made a correct placement look like it blocked 43 via sites.
-  *measured with real footprints at every angle, 2026-10*
+  *measured with real footprints at every angle, 2026-10* An asymmetric part breaks a hand model: a 3-pin
+  SOT-323 flipped to the bottom at 180 degrees in KiCad had its pin 3 on the opposite side from a model that
+  mirrors x. Place the part, read its pads back from the board, and route from those. *observed, KiCad 10,
+  a private design, 2026-12*
 - **Assign a shared-rail capacitor to a part in its own block.** Balancing rail capacitors over every
   part on the rail sends a capacitor the floorplan put at the regulator to a load across the board, and
   the target and the measure follow it. Restricting the choice to the block's parts (a support block

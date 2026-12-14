@@ -186,7 +186,16 @@ Guard rails, each one learned from a failure or a near miss:
     solder-mask opening (exposed rim, test land): keep the fab's opening clearance plus a margin (0.09 + 0.05 mm
     on one fab's rules), else the mask between via and opening is a sliver or a bridge;
   - leaves a leg shorter than the audit's own jog threshold (use the audit's number, not a new one).
-  Then run the DC-drop and current checks of the rails touched, not only DRC. *measured*
+  Then run the DC-drop and current checks of the rails touched, not only DRC. *measured* The same holds for a
+  single dead-end stub deleted on a power net: one deletion beside a waived current-check spot moved that spot's
+  analysed current (one waiver fewer, one new finding). Run the current check after every deletion on a power net,
+  and re-read which spots the waivers still cover. *measured*
+- **`route_audit.py` counted ends as dangling by their centre point.** A track end whose centre lies just outside
+  its pad, or just short of another track, but whose round end overlaps it by the track width, is connected for
+  KiCad and was counted as a dangling end by the audit. On a 14-layer board 64 dangling ends were left after a
+  clean-up; with the round end tested (the tool now does), 4 remained. Fixing the board instead means extending
+  each such end into its pad along its own direction, which a guard must still check. *measured, KiCad 10,
+  2026-12-14*
 - **GND stitching pitch: λ/20 at the highest frequency of concern.** bdgen had no pitch rule; one board used the
   owner's 2-3 mm. A common rule of thumb for a ground via fence or pour stitching is a pitch under λ/20 of the
   highest significant frequency (λ/10 at most), with λ the guided wavelength in the dielectric:

@@ -117,7 +117,12 @@ A layout is finished when all of these hold:
    - **On a dense or analysed board, put a guard in front of the apply step** (`knowledge/routing_practice.md`,
      "Guards a route tidier needs"): per edit group, refuse a connectivity change, longer or narrower power copper,
      copper into another net's pour, a sharper corner or new U-turn, a redrawn stub, a via near a board-level mask
-     opening; then re-run the DC-drop and current checks of the rails touched.
+     opening; then re-run the DC-drop and current checks of the rails touched, also after a single stub deletion
+     on a power net.
+   - **Dead-end clean-up:** delete a one-layer via with its stub back to the first joint, and re-run
+     `route_audit.py`; its dangling-end test now joins by the round end, as KiCad does
+     (`knowledge/routing_practice.md`). Read a bottom-side asymmetric part's pads back from the board before
+     routing to it (`knowledge/placement.md`).
    - **Fine-pitch pair exits:** start one line's exit at 45 degrees inside its pad, or KiCad measures the two
      parallel exits as a coupled section with a wide gap.
    - **GND stitching** at a pitch under λ/20 of the highest frequency of concern (`knowledge/routing_practice.md`).
