@@ -115,3 +115,7 @@ distributors on the day you quote, and keep the result with the package.
 - Keep the quote and the vendor's written confirmations with the release, and the export sign-off. A later
   change to the board makes the release stale: re-run from step 2.
 - Stop before payment. Ordering and paying is the person's own step in their own vendor account.
+- Announce each step of the release (opened, package regenerated, signed off, quote loaded, ordered, closed) where
+  the design repo's rules say (for example a team chat channel for fab releases): repo, PR link, state change and
+  what the reviewer must do, with no quote prices or controlled content. If you can't post there, say so in the PR
+  so a person can.

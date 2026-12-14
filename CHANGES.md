@@ -4,6 +4,13 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
+## 2026-12-14 · routine · claude/project-thread-nfls7e · #PR
+- What: fab-release skill step 5: announce each release step where the design repo's rules say, or say in the PR that the notice was not sent.
+- Why: design repos now post every PR state change to a team chat channel, with a separate channel for fab releases.
+- Read first: .claude/skills/fab-release/SKILL.md (5)
+- Affects units: no
+- By: cjho83 with Claude Code
+
 ## 2026-12-14 · notable · claude/project-thread-vka6y5 · #11
 - What: tools/fab_stock.py (BOM stock and price against the JLC parts library, DigiKey and Mouser; buckets, FAIL/WARN rules, dated CSV/JSON snapshot) and tools/fab_report.py (generated FAB_REPORT.md with a machine-readable marker, MANIFEST.sha256 and the manifest digest a sign-off names); fab-release skill steps 3a and 5; knowledge/vendor_package.md §7; tests/test_fab_release.py.
 - Why: a design repo wants every board order to go through a fab-release PR with a fab report, a parts availability check and pricing; stock checks so far were one-off scripts. First run on a routed power prototype found a resistor with no stock anywhere and an IC the assembler had 5 of.
