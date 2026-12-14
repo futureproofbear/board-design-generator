@@ -4,7 +4,7 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
-## 2026-12-14 · notable · fab-ready-numeric-pn · #PRNUM
+## 2026-12-14 · notable · fab-ready-numeric-pn · #15
 - What: tools/fab_ready.py no longer takes an all-digit part number ending in a letter (Würth 9774025243R, an SMT nut) for a value such as "4700R": the value-like test allows at most 5 digits. fab-release skill section 1: a lesson on stack-up dielectric constant and JLC's engineering review for boards over 10 layers.
 - Why: found preparing a private 14-layer board's fab package (fab_ready parts FAIL on the two nuts; impedance study on JLC's materials).
 - Read first: .claude/skills/fab-release/SKILL.md (Stack-up Dk)
