@@ -68,6 +68,14 @@ Run these in order, because each feeds the next:
 Any of them can move a part, a via or a pour. After such a change, re-run the stage-6 checks (DRC, verify,
 route metrics), then the analyses that change touches.
 
+Before the runs (`knowledge/kicad_python.md`, `knowledge/simulation_tools.md`):
+- Save the board refilled with its project `.kicad_pro` and `.kicad_dru` beside it, and let the analyses read the
+  stored fills; a refill without the project rules gives different copper.
+- Under a memory cap, set `OPENBLAS_NUM_THREADS=1` and `OMP_NUM_THREADS=1`.
+- ngspice T-line channels: REL = ABS = 10 with the small time step, checked against the default on one link.
+- Loop and PDN scripts read compensation and bank parts from the netlist; power-down checks load the core
+  regulator; MLCC DC bias from the exact part's curve.
+
 ## 4. Recording
 
 - One report per analysis, with the board file's revision or hash. Put a "Result:" line per pass criterion, so

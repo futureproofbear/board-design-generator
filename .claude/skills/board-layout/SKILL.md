@@ -114,6 +114,13 @@ A layout is finished when all of these hold:
    - **Every tidy pass can open a near-T junction** (a track that ends close to, but not exactly on, another
      track of its net). Run DRC with unconnected items after each pass, not only at the end; if the count rises,
      take the board from the step before for that net.
+   - **On a dense or analysed board, put a guard in front of the apply step** (`knowledge/routing_practice.md`,
+     "Guards a route tidier needs"): per edit group, refuse a connectivity change, longer or narrower power copper,
+     copper into another net's pour, a sharper corner or new U-turn, a redrawn stub, a via near a board-level mask
+     opening; then re-run the DC-drop and current checks of the rails touched.
+   - **Fine-pitch pair exits:** start one line's exit at 45 degrees inside its pad, or KiCad measures the two
+     parallel exits as a coupled section with a wide gap.
+   - **GND stitching** at a pitch under λ/20 of the highest frequency of concern (`knowledge/routing_practice.md`).
 3. **Dead ends.** A dangling report is copper going nowhere. A locked piece that dangles after a re-route is
    usually a branch of the copied cell whose continuation you moved. Remove it explicitly, list it, and check
    that the next segment does not dangle in turn.
