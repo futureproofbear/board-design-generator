@@ -7,7 +7,7 @@ Every document with a doc header, by status, newest first. How to add a header: 
 
 | Date | Document | Owner | Note |
 |---|---|---|---|
-| 2026-12-14 | [Power design learnings](../knowledge/power_design.md) | futureproofbear |  |
+| 2026-12-14 | [Power design lessons](../knowledge/power_design.md) | futureproofbear |  |
 | 2026-12-14 | [Simulation tools that run from the command line](../knowledge/simulation_tools.md) | futureproofbear |  |
 | 2026-12-12 | [Vendor package for turnkey design and assembly](../knowledge/vendor_package.md) | futureproofbear |  |
 | 2026-12-01 | [Learnings](../knowledge/README.md) | futureproofbear |  |
