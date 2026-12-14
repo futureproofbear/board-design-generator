@@ -291,7 +291,7 @@ def assess(row, a, js, dk, mo):
         "digikey_unit": price_at((dk or {}).get("breaks") or [], need) if (dk or {}).get("found") else None,
         "mouser_stock": (mo or {}).get("stock"), "mouser_lead_days": (mo or {}).get("lead_days"),
         "mouser_unit": price_at((mo or {}).get("breaks") or [], need) if (mo or {}).get("found") else None,
-        "mouser_currency": (mo or {}).get("currency"),
+        "mouser_currency": (mo or {}).get("currency"), "alt_stock": None,
         "source_used": pick[0] if pick else "", "unit_price": unit, "currency": cur,
         "line_cost": round(unit * need, 2) if unit is not None else None,
         "checked_utc": js.get("checked"), "sources": "; ".join(
