@@ -113,4 +113,8 @@ report beside the package folder, never inside it.
   not the request's, so never add them to USD totals; a vendor BOM can split one part over several lines (one per
   test point), so merge by part number before looking it up; DigiKey returns stock as null, not 0, for a part
   with none.
-- **How sure:** measured (two runs on one board, 2026-12).
+- **Freshness by hash, not by file time:** `fab_ready.py --outputs` judges outputs by modification time, so a fresh
+  clone or checkout calls every committed output "stale". Regenerating is the cure (on a Gerber set made the day
+  before, only the generator's date and version lines changed). The release record therefore names the board's
+  commit and file hash and a manifest of file hashes, which survive a clone.
+- **How sure:** measured (three runs on two boards, 2026-12).

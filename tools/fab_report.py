@@ -110,7 +110,7 @@ def main():
     w("| Board commit | `%s` |" % commit)
     w("| Board file sha256 | `%s` |" % bsha)
     w("| Vendor | %s |" % a.vendor)
-    w("| Boards | %d (attrition %.0f %%, at least %d extra per line) |" % (S["boards"], 100 * S["attrition"], S["attrition_min"]))
+    w("| Boards | %d (attrition %.0f %%, at least %d extra per passive line) |" % (S["boards"], 100 * S["attrition"], S["attrition_min"]))
     w("| Files (MANIFEST.sha256) | %d |" % len(files))
     w("| Manifest digest | `%s` |" % digest)
     w("| Stock snapshot | `%s`, %s |" % (os.path.basename(a.stock), S["created_utc"]))
