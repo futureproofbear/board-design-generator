@@ -4,7 +4,7 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
-## 2026-12-14 · notable · obc-lessons-1214 · #PR
+## 2026-12-14 · notable · obc-lessons-1214 · #13
 - What: lessons from a 14-layer flight board's tidy and stage 7 simulations. knowledge/routing_practice.md: KiCad measures fine-pitch pair pad exits as a coupled section (start one exit at 45 degrees); the guards a route tidier needs beyond clearance (connectivity per edit group, no longer/narrower power copper, no pour intrusion, no sharper corner or U-turn, stubs left alone, vias clear of board-level mask openings); a GND stitching-pitch rule (λ/20, cited). knowledge/kicad_python.md: DRC findings that depend on copper elsewhere (compare by counts, bisect); analyses read fills saved with the project rules. knowledge/simulation_tools.md: OPENBLAS/OMP threads under a memory cap, ngspice T-line REL = ABS = 10, LTspice .nodeset and syntax conversions. knowledge/power_simulation.md: loop/PDN scripts read compensation from the netlist. knowledge/power_design.md: load the core regulator in power-down checks; MLCC DC-bias proxy trap. board-layout and post-layout-analysis skills point at them.
 - Why: found on a design repo's board (Kaki-OBC OPEN rows OBC-O-014, OBC-O-016, OBC-O-035; Kaki-OBC #189, #196).
 - Read first: knowledge/routing_practice.md (last section)
