@@ -100,3 +100,21 @@ report beside the package folder, never inside it.
 - **Fabricator option names change.** A stack-up named in fab notes (JLC "JLC06161H-3313") was renamed in the order
   form ("JLC061611-3313A".."G"). Name the property that matters (here the L1-L2 prepreg) as well as the code. How sure:
   observed.
+
+## 7. Checking stock and price before a quote (2026-12)
+
+- **What to do:** run `tools/fab_stock.py` on the vendor BOM the day you quote, and keep its snapshot with the
+  package; fix every FAIL (or name an approved alternate) before asking for the quote.
+- **Why:** on a 4-layer power prototype that had passed every layout check, the first run found one resistor
+  value with no stock anywhere (lead 16-24 weeks), one IC the assembler had 5 of for a 5-board order, and nine
+  lines the assembler did not stock at all. By hand, the same check had taken an afternoon per board.
+- **Traps measured on the first runs:** the assembler's library can return a model name that is the part number
+  followed by a description, so compare by prefix, not equality; Mouser prices come in the account's currency,
+  not the request's, so never add them to USD totals; a vendor BOM can split one part over several lines (one per
+  test point), so merge by part number before looking it up; DigiKey returns stock as null, not 0, for a part
+  with none.
+- **Freshness by hash, not by file time:** `fab_ready.py --outputs` judges outputs by modification time, so a fresh
+  clone or checkout calls every committed output "stale". Regenerating is the cure (on a Gerber set made the day
+  before, only the generator's date and version lines changed). The release record therefore names the board's
+  commit and file hash and a manifest of file hashes, which survive a clone.
+- **How sure:** measured (three runs on two boards, 2026-12).

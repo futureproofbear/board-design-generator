@@ -4,6 +4,13 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
+## 2026-12-14 · notable · claude/project-thread-vka6y5 · #11
+- What: tools/fab_stock.py (BOM stock and price against the JLC parts library, DigiKey and Mouser; buckets, FAIL/WARN rules, dated CSV/JSON snapshot) and tools/fab_report.py (generated FAB_REPORT.md with a machine-readable marker, MANIFEST.sha256 and the manifest digest a sign-off names); fab-release skill steps 3a and 5; knowledge/vendor_package.md §7; tests/test_fab_release.py.
+- Why: a design repo wants every board order to go through a fab-release PR with a fab report, a parts availability check and pricing; stock checks so far were one-off scripts. First run on a routed power prototype found a resistor with no stock anywhere and an IC the assembler had 5 of.
+- Read first: .claude/skills/fab-release/SKILL.md (3a, 5)
+- Affects units: yes (design repos bump the pin to run fab releases)
+- By: cjho83 with Claude Code
+
 ## 2026-12-13 · notable · placement-bga-field-feasibility · #9
 - What: knowledge/placement.md: a feasibility floorplan must close the other side under every BGA (own decoupling, same-bus clamshell partner or a card above only); area density alone called a board "fit" that left four BGAs without a site. placement-practice skill: the rule added to the floorplan table.
 - Why: found in a block-level placement study on a stack board, by applying the existing via-field lessons; the study had passed on area.
