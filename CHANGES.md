@@ -4,6 +4,13 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
+## 2026-12-14 · notable · fab-ready-numeric-pn · #15
+- What: tools/fab_ready.py no longer takes an all-digit part number ending in a letter (Würth 9774025243R, an SMT nut) for a value such as "4700R": the value-like test allows at most 5 digits. fab-release skill section 1: a lesson on stack-up dielectric constant and JLC's engineering review for boards over 10 layers.
+- Why: found preparing a private 14-layer board's fab package (fab_ready parts FAIL on the two nuts; impedance study on JLC's materials).
+- Read first: .claude/skills/fab-release/SKILL.md (Stack-up Dk)
+- Affects units: no (a false FAIL removed)
+- By: futureproofbear with Claude Code
+
 ## 2026-12-14 · significant · obc-lessons-p3 · #14
 - What: tools/route_audit.py's dangling-end test joins a track end by its round end (half the track width) against pads and tracks of its net, as KiCad does; it tested the centre point only, so ends overlapping their pad or track by width counted as dangling (64 -> 4 on a private 14-layer board). Lessons: knowledge/routing_practice.md (the audit fix; current check after every stub deletion on a power net), knowledge/routing_completion.md (a deleted one-layer via leaves its track dangling), knowledge/placement.md (asymmetric bottom-side part at 180 degrees: read the pads back). board-layout skill points at them.
 - Why: found while cleaning up a private design's routed board (2026-12-14).

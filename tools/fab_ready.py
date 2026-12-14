@@ -137,7 +137,8 @@ report("sides", "FAIL" if bad else "PASS",
 PNF = opt("--pn-field", "MPN")
 GEN = [g.strip().upper() for g in opt("--generic", "CAP,RES,IND,TBD,?,-,N/A,GENERIC,ZENER,DIODE,LED,FUSE,FERRITE,XTAL,CONN").split(",")]
 # also a placeholder: a part number that is only a value ("10uF", "5.1V", "93.1k", "8m") or says "to select"
-VALUE_LIKE = re.compile(r"^\d+(\.\d+)?\s*(?:[pnuµmkKMG]\s*[FHVAWRΩ]?|[FHVAWRΩ])(\s*\d+(\.\d+)?\s*V)?$")
+# at most 5 digits: a manufacturer part number that is all digits and a letter (Wurth 9774025243R) is not a value
+VALUE_LIKE = re.compile(r"^\d{1,5}(\.\d+)?\s*(?:[pnuµmkKMG]\s*[FHVAWRΩ]?|[FHVAWRΩ])(\s*\d+(\.\d+)?\s*V)?$")
 is_placeholder = lambda pn: (not pn.strip() or pn.strip().upper() in GEN or "to select" in pn.lower()
                              or bool(VALUE_LIKE.match(pn.strip())))
 EXEMPT = re.compile(r"fiducial|mountinghole|nettie|net_tie|testpoint_pad|logo|symbol", re.I)

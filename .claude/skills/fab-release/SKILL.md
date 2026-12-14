@@ -32,6 +32,13 @@ readiness check found:
   - assembly of special parts. Bare die, 0.4 mm pitch and bottom-terminated parts are beyond some assemblers'
     standard service.
 
+- **Stack-up Dk (measured on a private 14-layer board, 2026-12):** a design stack-up drawn at Dk 3.8 has no
+  laminate behind it: JLC's S1000-2M/NP-155F run 4.0-4.4, which put three inner impedance classes 6-12 % low, out
+  of ±10 %. Solve the routed widths on the fab's own materials before the order, not after. JLC publishes no
+  stack-up over 6 layers; the only 14-layer data is a third-party scrape of its order page whose 14-layer files
+  list 10 copper layers. Over 10 layers JLC asks for the stack-up by engineering review: send one, with your
+  copper weights and your impedance classes, and ask for their calculated impedance before production.
+
 ## 2. Readiness: `tools/fab_ready.py BOARD.kicad_pcb --fab-rules references/<VENDOR>.kicad_dru`
 
 | Check | Fix when it fails |
