@@ -106,3 +106,9 @@ number with its source, and gate the repository check on: every committed simula
 schematic value (tolerance-corner cases excepted), and every parts-file role equals the netlist value and the BOM part
 number. Delete simulation outputs of cases that are no longer run; the gate otherwise finds stale values in them.
 **measured** (a private design, 2026-12-13)
+
+The same trap in loop and PDN scripts: a regulator loop model kept the compensation values (RZ, CC) of an earlier
+fix study hard-coded after the schematic changed them, and two weeks of step and impedance results were for the old
+values (a failing step became a pass when re-run with the drawn values). Loop and PDN scripts read every
+compensation, feedback and local-bank part from the netlist by reference designator and print what they read.
+**measured** (a private design, 2026-12-14)

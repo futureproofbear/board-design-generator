@@ -164,3 +164,35 @@ Guard rails, each one learned from a failure or a near miss:
   zone refill, reports the stale fills as clearance errors against the new copper (one tidy round on a 4-layer
   board: 10 errors, all gone after a refill). Refill (`ZONE_FILLER`) and save, or use `kicad-cli pcb drc
   --refill-zones` (refills in memory, does not save). *measured*
+
+## Lessons from tidying a 14-layer flight board (a private design, 2026-12-14)
+
+- **KiCad measures the two pad exits of a fine-pitch pair as a coupled section.** On a 0.5 mm-pitch clock output
+  both lines left their pads straight and parallel; KiCad 10's differential-pair check reported the exits as a
+  coupled section with a 0.41 mm gap, against a 0.10-0.14 mm pair rule. Start one exit at 45 degrees from inside its
+  pad, so no segment of one line runs parallel to the other line's exit, then couple the pair at the rule gap. Also
+  check the pair is in the right rule's name list: KiCad resolves pair rules by net name, and a pair missing from the
+  outer-layer list was checked against the inner-layer gap. *measured, KiCad 10*
+- **Guards a route tidier needs beyond clearance.** A tidy pipeline (`tidy_routes`, `redraw45`, `angle_fix`,
+  `octi_reroute`) run on a dense flight board proposed 741 edit groups; a guard in front of the apply step passed
+  402 and the apply step still reverted 4. Check every edit group, and refuse it when it:
+  - changes any net's connectivity (compare each net's connected-item groups before and after the group, revert on
+    any change; the 4 reverted groups were near-T openings, see the lesson above);
+  - makes power copper longer or narrower (the first run without this guard raised a rail's DC drop by 0.75 mV);
+  - pushes copper into another net's pour, or cuts a pour;
+  - makes a corner sharper or adds a U-turn (an audit counts them; a "tidy" that adds them is not tidier);
+  - touches a chain that ends on nothing (a stub): leave it for an explicit dead-end step, do not redraw it;
+  - puts a via (a stitching or fill via above all) inside, or within the fab's mask clearance of, a board-level
+    solder-mask opening (exposed rim, test land): keep the fab's opening clearance plus a margin (0.09 + 0.05 mm
+    on one fab's rules), else the mask between via and opening is a sliver or a bridge;
+  - leaves a leg shorter than the audit's own jog threshold (use the audit's number, not a new one).
+  Then run the DC-drop and current checks of the rails touched, not only DRC. *measured*
+- **GND stitching pitch: λ/20 at the highest frequency of concern.** bdgen had no pitch rule; one board used the
+  owner's 2-3 mm. A common rule of thumb for a ground via fence or pour stitching is a pitch under λ/20 of the
+  highest significant frequency (λ/10 at most), with λ the guided wavelength in the dielectric:
+  λ = c / (f √εr,eff). For εr,eff about 4: 1 GHz gives 7.5 mm, 5 GHz 1.5 mm. Take f from the fastest edge
+  (f ≈ 0.35 / t_rise) or the highest clock harmonic that matters for EMC, and check the result against the fab's
+  via-to-via minimum. It is a rule of thumb, not a standard: some vendors leave the spacing to the design.
+  *reference: Altium, "Everything you need to know about stitching vias"
+  (https://resources.altium.com/p/everything-you-need-know-about-stitching-vias); Sierra Circuits PCB glossary,
+  "Stitching vias" (https://sierraconnect.protoexpress.com/t/pcb-glossary-stitching-vias/4115), λ/20 to λ/10*

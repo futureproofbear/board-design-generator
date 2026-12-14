@@ -162,3 +162,16 @@
   an exposed pad have only a paste layer; a check that required every pad to be on the bottom copper left three
   bottom QFN/SON parts flagged as front, which puts them on the wrong side of the placement file.
   *measured, same*
+- **KiCad DRC can report pair-gap and isolated-copper findings, or not, depending on copper elsewhere on the board.**
+  On a 14-layer board, re-laying only DDR tracks made DRC report two pair-gap findings on an untouched clock pair,
+  and an isolated-copper warning moved from one net's inner-layer island to another's with no copper changed there.
+  The same file always gives the same report. Compare DRC runs by type, rule and net counts, not by positions, and
+  when a finding appears away from the edits, bisect the edit groups to find the one that brings it. *observed,
+  KiCad 10, 2026-12*
+- **An analysis that refills zones needs the project's `.kicad_dru` beside the board.** A current check that
+  refilled a reversed copy without the custom rules found a false over-current (1.71 against 1.31 A/mm on one pour
+  neck); a refill in KiCad's Python without the rules gave about 9 % less GND copper to a thermal model; a ground
+  dump that refilled in memory did not finish in 20 min under a 1 GB cap. Save the board refilled with its project
+  rules (`kicad-cli pcb drc --refill-zones --save-board` beside the `.kicad_pro` and `.kicad_dru`), check that a
+  second refill changes nothing, and let the analyses read the stored fills (no refill). A tool that must refill
+  copies both project files beside its copy first. *measured, KiCad 10, 2026-12*

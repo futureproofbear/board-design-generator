@@ -7,6 +7,8 @@ Every document with a doc header, by status, newest first. How to add a header: 
 
 | Date | Document | Owner | Note |
 |---|---|---|---|
+| 2026-12-14 | [Power design lessons](../knowledge/power_design.md) | futureproofbear |  |
+| 2026-12-14 | [Simulation tools that run from the command line](../knowledge/simulation_tools.md) | futureproofbear |  |
 | 2026-12-12 | [Vendor package for turnkey design and assembly](../knowledge/vendor_package.md) | futureproofbear |  |
 | 2026-12-01 | [Learnings](../knowledge/README.md) | futureproofbear |  |
 
@@ -35,10 +37,9 @@ Every document with a doc header, by status, newest first. How to add a header: 
 
 ## Not yet indexed
 
-9 Markdown files have no doc header yet (0 are marked generated and left out). Add a header when you next touch one; mark old ones `record` or `superseded`.
+6 Markdown files have no doc header yet (0 are marked generated and left out). Add a header when you next touch one; mark old ones `record` or `superseded`.
 
 | Folder | Files without a header |
 |---|---|
 | `.` | 1 |
-| `.pytest_cache` | 1 |
-| `knowledge` | 7 |
+| `knowledge` | 5 |

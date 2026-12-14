@@ -1,3 +1,4 @@
+<!-- doc: title="Power design lessons" status=current date=2026-12-14 owner=futureproofbear -->
 # Power design lessons
 
 Generic lessons from the power review of a private design (2026-11), written as checks for the next board.
@@ -81,6 +82,11 @@ Each says what to do, why, and how sure it is (*measured*, *observed*, *referenc
     bulk capacitance at its minimum (tolerance, temperature), every other load on the bus drawing until its
     UVLO, and the protected rail's own discharge (load in reset, regulator discharge feature, bleeder).
     If a corner fails, make the protected rail fall faster with a sized bleeder or active discharge.
+  - **Load the core regulator in a power-down check.** A check that only cut the core regulator's enable missed the
+    path that matters: with the latch-up or discharge current on the core rail, the shared input bulk drains faster
+    and the rail that must stay up (fed from that bulk through its own regulator) falls with it. Run each power-down
+    path with the core regulator loaded by the latch-up current, or by its discharge current. *observed, a private
+    design, 2026-12-14*
   - **Clamp and pull-up leakage when the clamped rail is unpowered.** A diode clamp to a rail that can be off
     back-feeds it. Use the Schottky's reverse leakage at the hot corner, which is orders of magnitude above
     room temperature, and check that it neither drags the driving line below its high threshold nor partly
@@ -106,3 +112,8 @@ Each says what to do, why, and how sure it is (*measured*, *observed*, *referenc
   via costs almost nothing. *measured, same*
 - **Check that each power-link via array lands in the main pour, not an island.** A zone-connectivity check
   found five link vias on a separate island, with all the current in one 0.2 mm track. *measured*
+- **A same-series MLCC of another voltage rating is not a safe DC-bias proxy.** A 22 µF 1210 X7R 16 V automotive
+  part loses about 12 % of its capacitance at 4 V; its 10 V sibling in the same series loses about 4 %. A higher
+  rating does not mean less loss (dielectric thickness and construction differ between ratings). Use the curve of the
+  exact part number from the maker's tool; if it is missing, take the worse of the neighbours or the analysis's
+  fallback derating, and say which. *reference: maker's DC-bias curves, 2026-12*
