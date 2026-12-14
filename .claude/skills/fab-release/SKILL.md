@@ -73,6 +73,27 @@ Then run DRC with parity under the vendor's rule file, and `verify_board`, on th
 - **Placement rotations:** for JLC, check them in their DFM preview. Their library's zero rotation differs from
   KiCad's for some packages, and a wrong rotation is assembled as drawn.
 
+## 3a. Stock and price: `tools/fab_stock.py OUT/<board>-<vendor>/bom-<vendor>.csv OUT/<board>-<vendor> --boards N`
+
+A board that passes every check can still not be built: a part the assembler has 5 of, a resistor value nobody
+stocks, a stock code that points at a different part. Check the BOM against the assembler's library and the
+distributors on the day you quote, and keep the result with the package.
+
+- **Sources, in order:** the assembler's parts library (for JLC, the public parts search: by stock code, which
+  must be the same part number, else by part number), then DigiKey and Mouser for every line the assembler
+  cannot fill (credentials from the environment). Every value carries its source and UTC time.
+- **Quantity:** per-board quantity x boards x (1 + attrition), and at least a fixed number extra on passives.
+  The assembler adds its own attrition; the check is that the stock covers the order, not the exact count.
+- **Buckets:** `jlc_stock`, `global_sourcing` (a distributor has it: the assembler's sourcing service or
+  consigned parts), `lead_time`, `no_source`, `not_found` (usually a typo: the part number exists nowhere).
+- **FAIL** on not found, a stock code that is a different part, no source, or a lead time past
+  `--max-lead-days`, unless `--alternates` lists an approved alternate. **WARN** on thin stock (below 2x need),
+  a single stocked source, a lifecycle other than active, and every line the assembler cannot fill itself.
+- Distributor prices come in the account's currency (Mouser): totals are kept per currency, never added.
+- The snapshot is evidence, not a reservation. Re-run it within a day or two of ordering.
+- The assembler's quote page is the only source for bare-board and assembly price. Read it (by hand or in a
+  browser) and write what it says, with its date, into a small JSON for the report (`--quote`).
+
 ## 4. The quote must confirm, in writing
 
 - the stack-up (their equivalent, approved by you);
@@ -82,8 +103,15 @@ Then run DRC with parity under the vendor's rule file, and `verify_board`, on th
 - electrical test;
 - lead time, and any substitution of parts (none without approval).
 
-## 5. Record the release
+## 5. Record the release: `tools/fab_report.py OUT/<board>-<vendor> --board BOARD.kicad_pcb --stock <snapshot>.json --ready ready.json`
 
-Keep the exact file set sent (the zip, BOM, placement, notes) and its hash with the board's revision, the quote
-and the vendor's confirmations, and the export sign-off. A later change to the board makes this release stale:
-re-run from step 2.
+- Run `fab_ready.py ... --json ready.json` first so the report carries the readiness table and the rules the
+  vendor must confirm; add `--drc`, `--layout-pass` and `--quote` when you have them.
+- It writes `MANIFEST.sha256` (every file to be sent, hashed) and `FAB_REPORT.md` (generated: board commit and
+  hash, readiness, stock buckets with every line that is not PASS, cost with sources, result). The manifest's own
+  hash is the **manifest digest**.
+- A person approves the order against that digest (a sign-off file naming it). Any change to the board or a
+  package file changes the digest, so an old sign-off cannot carry over to new files.
+- Keep the quote and the vendor's written confirmations with the release, and the export sign-off. A later
+  change to the board makes the release stale: re-run from step 2.
+- Stop before payment. Ordering and paying is the person's own step in their own vendor account.
