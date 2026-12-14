@@ -4,7 +4,7 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
-## 2026-12-14 · routine · claude/project-thread-nfls7e · #PR
+## 2026-12-14 · routine · claude/project-thread-nfls7e · #12
 - What: fab-release skill step 5: announce each release step where the design repo's rules say, or say in the PR that the notice was not sent.
 - Why: design repos now post every PR state change to a team chat channel, with a separate channel for fab releases.
 - Read first: .claude/skills/fab-release/SKILL.md (5)
