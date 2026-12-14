@@ -335,7 +335,18 @@ def main():
         dk = mo = None
         if not a.no_distributors and (a.all_distributors or not js.get("found") or js.get("stock", 0) < r["need"]):
             dk, mo = digikey(r["mpn"]), mouser(r["mpn"])
-        return assess(r, a, js, dk, mo)
+        res = assess(r, a, js, dk, mo)
+        if "approved alternate" in res["notes"]:  # the alternate must itself be available
+            alt = a.alt.get(norm(r["mpn"])) or next((a.alt[norm(x)] for x in r["refs"] if norm(x) in a.alt), {})
+            am, al = (alt.get("Alt MPN") or "").strip(), (alt.get("Alt LCSC") or "").strip()
+            got = [("JLC", jlc(am, al))] + ([] if a.no_distributors else [("DigiKey", digikey(am)), ("Mouser", mouser(am))])
+            have = ["%s %s" % (n, x.get("stock")) for n, x in got if x.get("found")]
+            res["notes"] += "; alternate stock: " + (", ".join(have) or "not found")
+            res["alt_stock"] = max([x.get("stock") or 0 for _, x in got if x.get("found")] or [0])
+            if res["alt_stock"] < r["need"]:
+                res["result"] = "FAIL"
+                res["notes"] += " (below need)"
+        return res
 
     with cf.ThreadPoolExecutor(a.workers) as ex:
         res = list(ex.map(one, rows))
