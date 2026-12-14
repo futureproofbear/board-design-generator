@@ -1,3 +1,4 @@
+<!-- doc: title="Power design learnings" status=current date=2026-12-14 owner=futureproofbear -->
 # Power design lessons
 
 Generic lessons from the power review of a private design (2026-11), written as checks for the next board.

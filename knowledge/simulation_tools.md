@@ -1,3 +1,4 @@
+<!-- doc: title="Simulation tools that run from the command line" status=current date=2026-12-14 owner=futureproofbear -->
 # Simulation tools that run from the command line (open source or free)
 
 A toolchain proven on a private design (2026-11) on Windows, without admin rights or GUIs. A design records the
