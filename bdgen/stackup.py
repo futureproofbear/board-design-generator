@@ -134,6 +134,23 @@ class Stackup:
                 issues.append("%s is a plane with no pour net declared; it "
                               "will be emitted bare and reference nothing"
                               % layer.name)
+        # A multilayer is pressed symmetric about its centre; a mismatched
+        # mirror pair bows, and the fab sends the stack-up back after routing.
+        for i in range(n // 2):
+            a, b = self.layers[i], self.layers[n - 1 - i]
+            if abs(a.copper_um - b.copper_um) > 3.0:
+                issues.append("%s and %s are mirror layers with %g and %g um "
+                              "copper; the stack is not symmetric"
+                              % (a.name, b.name, a.copper_um, b.copper_um))
+        for i in range((n - 1) // 2):
+            da = self.layers[i].dielectric_mm
+            db = self.layers[n - 2 - i].dielectric_mm
+            if abs(da - db) > 0.05 * max(da, db):
+                issues.append("the dielectrics below %s and %s are mirror "
+                              "gaps of %g and %g mm; the stack is not "
+                              "symmetric" % (self.layers[i].name,
+                                             self.layers[n - 2 - i].name,
+                                             da, db))
         # adjacent signal layers couple into each other
         for a, b in zip(self.layers, self.layers[1:]):
             if a.kind == "signal" and b.kind == "signal":

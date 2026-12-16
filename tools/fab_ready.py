@@ -11,6 +11,7 @@ checks what those do not, each found missing on a real prototype that had passed
              silk checks). With --fab-rules, every rule in the board's .kicad_dru that is not in the vendor's
              file is listed: each one relaxes or adds to the vendor's rules and must be confirmed by the vendor.
   stackup    the board file defines a stack-up (layer thicknesses) and a copper finish.
+  symmetry   copper weight and dielectrics mirror about the board's centre (tools/stackup_check.py).
   fiducials  at least --min-fiducials fiducial footprints on each side that carries a part with a pad pitch at or
              below --fine-pitch mm (machine placement aligns on them).
   sides      every footprint's side agrees with its SMD pads' copper layer (a footprint declared on F.Cu with
@@ -34,6 +35,9 @@ import re
 import sys
 
 import pcbnew
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import stackup_check  # noqa: E402
 
 a = sys.argv
 if len(a) < 2:
@@ -88,6 +92,15 @@ else:
     status = "PASS" if fin and fin.group(1).lower() not in ("none", "") else "FAIL"
     report("stackup", status, "%d copper layers; dielectrics %s mm; finish %s" % (
         ncu, ", ".join(th) if th else "(not read)", fin.group(1) if fin else "not set"))
+
+    sym = stackup_check.read(txt)
+    if sym is None:
+        report("symmetry", "WARN", "stack-up not readable: check by hand that it mirrors about the centre")
+    else:
+        bad = stackup_check.findings(*sym)
+        report("symmetry", "FAIL" if bad else "PASS",
+               "mirror layers differ: the fab will ask for a symmetric build" if bad
+               else "copper weights and dielectrics mirror about the centre", bad)
 
 # ---- fiducials against fine pitch
 def min_pitch(f):
