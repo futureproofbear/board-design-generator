@@ -4,7 +4,7 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
-## 2026-12-16 · significant · stackup-symmetry · #PR
+## 2026-12-16 · significant · stackup-symmetry · #16
 - What: new tools/stackup_check.py (plain Python): copper weight and dielectric thickness/type must mirror about the board's centre; tools/fab_ready.py runs it as `symmetry` (FAIL), and bdgen.stackup.Stackup.check() reports it for designs in code. knowledge/power_design.md, pcb_standards.md, analysis_checklist.md item 21 and the fab-release skill say to check it before impedance is solved. Tests added.
 - Why: a routed private 14-layer board with a 1 oz plane opposite a 0.5 oz signal layer passed every gate and was returned by the fab at quotation.
 - Read first: tools/stackup_check.py; knowledge/power_design.md (copper weight mirrors)
