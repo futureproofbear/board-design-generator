@@ -45,6 +45,7 @@ readiness check found:
 |---|---|
 | **rules** | Put the rule files beside the board, with silk clearance above 0. Every rule beyond the vendor's file is listed: ask the vendor to confirm each one in writing with the quote. |
 | **stackup** | Define the stack-up and finish in the board's setup: the fab notes are written from it. |
+| **symmetry** | Mirror layers need the same copper weight and dielectrics. Fix the stack-up, then re-solve impedance on every layer that changed and re-run the SI that depends on it; do not send the fab an unbalanced build. |
 | **fiducials** | At least 3 on every side with a fine-pitch part, as parts in the design (so the schematic agrees). Global fiducials go near three corners; add local ones near the finest-pitch parts if the assembler asks. |
 | **sides** | Correct the footprint's declared side without moving its pads (set the side, then check every pad's position, layer and net is unchanged). |
 | **parts** | An orderable part number on every assembled footprint, in a field the BOM reads. Placeholders such as "CAP" or "RES" fail. For JLC assembly, also their stock code (LCSC field). |

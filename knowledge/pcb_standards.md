@@ -84,10 +84,12 @@ coarser pitch. Record the non-compliance as a deviation if a customer asks for E
    design to it from the start, because the via and pad rules decide the BGA escape and the layer count.
 2. **Check the finest part first.** The BGA pitch decides the via size, and the via size decides which
    standards are reachable with through vias. Work out the aspect ratio and pad size before the stackup.
-3. **Ask the fab.** Get its capability sheet for the class: smallest drill per board thickness, ring, track
+3. **Keep the stack-up symmetric.** Copper weight and dielectric thickness mirror about the centre
+   (L1 = Ln, L2 = Ln-1 ...). Check with `tools/stackup_check.py` as soon as the stack-up is drawn.
+4. **Ask the fab.** Get its capability sheet for the class: smallest drill per board thickness, ring, track
    and gap, filled vias. A fab that builds Class 3 routinely may confirm values that public summaries call
    marginal.
-4. **Write the choice down with the deviations.** The standard, the class, every point that needs the
+5. **Write the choice down with the deviations.** The standard, the class, every point that needs the
    fab's confirmation, and the actions (teardrops, widened outer tracks, the via-in-pad type) belong in the
    design's decisions and on the fab drawing.
 5. **Cheap insurance:** teardrops, the widest track and ring the space allows, no tented vias where ECSS

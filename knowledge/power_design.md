@@ -96,11 +96,18 @@ Each says what to do, why, and how sure it is (*measured*, *observed*, *referenc
 
 - **Remote sense does not remove the drop after the sense point.** When the reference tolerance and the
   ripple use up the load window, the copper from the sense point to the worst ball decides pass or fail.
-  Make the power plane under a large BGA heavier (1 oz) rather than chasing a few milliohms with ties.
+  Make the power plane under a large BGA heavier (1 oz) rather than chasing a few milliohms with ties, and
+  give its mirror layer the same weight (next bullet).
   *measured: 8.5 to 3.9 mΩ*
 - **Changing copper weight changes the stackup**: re-solve every impedance class, keep the board thickness,
   and narrow the classes that leave ±10 %. Update every tool that hard-codes the stackup in the same change.
   *measured*
+- **Copper weight mirrors about the centre of the board.** Fabs press a symmetric build: raising one plane to
+  1 oz means raising its mirror layer too. If that layer carries signals, its tracks lose impedance (a field
+  solve gave 8-9 % from 15 to 35 µm on 0.09-0.10 mm stripline) and fine tracks are harder to etch. Pair heavy
+  planes with planes when the layer roles are chosen, and run `tools/stackup_check.py` before solving impedance
+  and routing. *measured: a routed 14-layer board with a 1 oz plane on L7 and a 0.5 oz signal layer on L8
+  passed every gate and was sent back by the fab at quotation, 2026-12*
 - **Size the input power chain at routing time, not at post-layout.** On one board the whole 5 V input chain
   (input filter, eFuses, buck inputs) had been routed as 0.3-0.4 mm tracks and single vias. Its fan-out
   through every eFuse adds up to several amps before the converters. IPC-2152 gave rises of 90-210 °C. Make

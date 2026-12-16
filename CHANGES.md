@@ -4,6 +4,13 @@ Newest first. One entry per merged PR (or per change that reached main another w
 
 Entries marked `backfilled` were generated on 2026-12-12 from the merged PRs and direct pushes since 2026-12-01 (title and first sentence of the PR description); their significance was not classified.
 
+## 2026-12-16 · significant · stackup-symmetry · #16
+- What: new tools/stackup_check.py (plain Python): copper weight and dielectric thickness/type must mirror about the board's centre; tools/fab_ready.py runs it as `symmetry` (FAIL), and bdgen.stackup.Stackup.check() reports it for designs in code. knowledge/power_design.md, pcb_standards.md, analysis_checklist.md item 21 and the fab-release skill say to check it before impedance is solved. Tests added. The check also finds the ALPHA15 carrier example unbalanced (BDG-O-003).
+- Why: a routed private 14-layer board with a 1 oz plane opposite a 0.5 oz signal layer passed every gate and was returned by the fab at quotation.
+- Read first: tools/stackup_check.py; knowledge/power_design.md (copper weight mirrors)
+- Affects units: yes (run stackup_check on every board; fab_ready fails on an unbalanced stack-up after the pin bump)
+- By: futureproofbear with Claude Code
+
 ## 2026-12-14 · notable · fab-ready-numeric-pn · #15
 - What: tools/fab_ready.py no longer takes an all-digit part number ending in a letter (Würth 9774025243R, an SMT nut) for a value such as "4700R": the value-like test allows at most 5 digits. fab-release skill section 1: a lesson on stack-up dielectric constant and JLC's engineering review for boards over 10 layers.
 - Why: found preparing a private 14-layer board's fab package (fab_ready parts FAIL on the two nuts; impedance study on JLC's materials).
